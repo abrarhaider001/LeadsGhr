@@ -24,8 +24,8 @@ function files(dir, pattern) {
 // Places where colours are typed into code on purpose: third-party brand logos.
 const ALLOWED_COLOURS = new Map([
   ['packages/app/src/pipeline-provider-icon.tsx', ['#0866FF', '#0A66C2']],
-  // Zillow Scraper house mark: Zillow-style blue (a third-party brand colour) with a white door.
-  ['packages/app/src/zillow-mark.tsx', ['#006AFF', '#FFFFFF']],
+  // Zillow's house mark (third-party brand logo) in Zillow's blue.
+  ['packages/app/src/zillow-mark.tsx', ['#0041D9']],
 ])
 const STYLED = [
   'packages/ui/src/styles.css', 'packages/ui/src/globals.css',

@@ -1,7 +1,7 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
 import { BentoFloat, BentoGrid, BentoTile } from '@leadsghr/ui'
 import type { DesktopPreferences } from '@leadsghr/schemas'
-import { ZillowMark } from './zillow-mark'
+import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
 
 export type ZillowStatus = { open: boolean; visible: boolean; startedAt: string | null }
 
@@ -14,7 +14,11 @@ type ZillowBridge = {
 
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
 
-/** A small picture of a Chrome window open at zillow.com. */
+/**
+ * A small picture of a Chrome window open at zillow.com, laid out like the site's home page: a top bar with the menu,
+ * the Zillow mark and Sign in, a left rail of icons, a light grey block where the page's large picture sits, and a
+ * panel below. Placeholder shapes, not Zillow's photos or copy.
+ */
 function BrowserPreview() {
   return (
     <BentoFloat className="la-zillow-window">
@@ -27,12 +31,38 @@ function BrowserPreview() {
           zillow.com
         </span>
       </div>
-      <div className="la-zillow-window-body">
-        <div className="la-zillow-window-search" />
-        <div className="la-zillow-window-cards">
-          <span />
-          <span />
-          <span />
+      <div className="la-zillow-site-top">
+        <span className="la-zillow-site-links">
+          <b>Buy</b>
+          <b>Rent</b>
+          <b>Sell</b>
+          <b>Loans</b>
+        </span>
+        <ZillowMark size={18} />
+        <span className="la-zillow-site-links">
+          <b>Rentals</b>
+          <b>Help</b>
+          <span className="la-zillow-site-signin" style={{ background: ZILLOW_BLUE }}>
+            Sign in
+          </span>
+        </span>
+      </div>
+      <div className="la-zillow-site-main">
+        <div className="la-zillow-site-rail">
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className="la-zillow-site-content">
+          <div className="la-zillow-site-hero" />
+          <div className="la-zillow-site-panel">
+            <span>
+              <i className="la-zillow-site-panel-line" />
+              <i className="la-zillow-site-panel-line is-short" />
+            </span>
+            <b style={{ background: ZILLOW_BLUE }}>See more</b>
+          </div>
         </div>
       </div>
     </BentoFloat>
@@ -98,6 +128,7 @@ export function ZillowPage({
       <BentoGrid>
         <BentoTile
           tone="brand"
+          className="la-zillow-hero"
           title={status.open ? 'Zillow is open' : 'Zillow in its own Chrome'}
           art={<BrowserPreview />}
         >

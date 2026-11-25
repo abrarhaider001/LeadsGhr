@@ -13,7 +13,8 @@
 ## Code
 
 - `apps/desktop/src/zillow.ts`: launches and closes the Chrome (`leadsghr:zillow:launch`, `:close`, `:status`; status changes are sent as `leadsghr:zillow:status`). Uses `chromePath()` from `maps-scan.ts`.
-- `packages/app/src/zillow-page.tsx`: the page (bento tiles), and `zillow-mark.tsx`: an original house mark in Zillow-style blue used for the tab (a third-party brand colour allowed by the design-token test). It is not Zillow's logo.
+- `packages/app/src/zillow-page.tsx`: the page (bento tiles). The first tile shows a picture of a Chrome window at zillow.com laid out like the site's home page (menu, mark, Sign in, a left rail, a light grey block for the large picture, and a panel), drawn with placeholder shapes, not Zillow's photos or copy.
+- `packages/app/src/zillow-mark.tsx`: Zillow's house mark (without the wordmark) from the logo file the owner supplied, in Zillow's blue, used for the tab and the picture.
 
 ## Limits
 

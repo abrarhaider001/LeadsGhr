@@ -19,4 +19,4 @@ The Gmail tracking extension, **LeadsGhr Tracker**, has its own mark: a rounded 
 
 The LeadsGhr mark is an angular purple and deep-purple LG monogram on a transparent background. The light-background wordmark uses dark-purple `Leads` and purple `Ghr`; the sidebar variant uses white `Leads` and light-violet `Ghr`. Navigation icons are white on the dark rail; dashboard metric icons use purple strokes.
 
-**Zillow Scraper tab:** `ZillowMark` in `packages/app/src/zillow-mark.tsx`, an original filled house with a white door in Zillow-style blue (`#006AFF`, a third-party brand colour allowed by the design-token test for that file). It is not Zillow's logo and keeps its colour in both themes and when the tab is open.
+**Zillow Scraper tab:** `ZillowMark` in `packages/app/src/zillow-mark.tsx`, Zillow's house mark without the "Zillow" wordmark, taken from the logo file the owner supplied, in Zillow's blue (`#0041D9`, a third-party brand colour allowed by the design-token test for that file only). It keeps its colour in both themes and when the tab is open.

@@ -9841,11 +9841,11 @@ a {
   transform: rotate(-3deg);
 }
 
-/* Zillow Scraper page: the Chrome window picture and the window setting. */
+/* Zillow Scraper page: the Chrome window picture (laid out like zillow.com's home page) and the window setting. */
 .la-zillow-window {
-  top: 24px;
-  right: 40px;
-  width: 360px;
+  top: 18px;
+  right: 32px;
+  width: 440px;
   overflow: hidden;
   transform: rotate(2deg);
 }
@@ -9857,7 +9857,7 @@ a {
   border-bottom: 1px solid var(--ui-color-border-subtle);
   background: var(--ui-color-surface-muted);
 }
-.la-zillow-window-bar i {
+.la-zillow-window-bar > i {
   width: 8px;
   height: 8px;
   border-radius: var(--ui-radius-full);
@@ -9874,26 +9874,92 @@ a {
   background: var(--ui-color-surface);
   font-size: var(--ui-text-xs);
 }
-.la-zillow-window-body {
+.la-zillow-site-top {
   display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-3);
-  padding: var(--ui-space-4);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  padding: var(--ui-space-1-5) var(--ui-space-3);
+  border-bottom: 1px solid var(--ui-color-border-subtle);
+  font-size: var(--ui-text-3xs);
 }
-.la-zillow-window-search {
-  height: 30px;
-  border: 1px solid var(--ui-color-border);
-  border-radius: var(--ui-radius-full);
-}
-.la-zillow-window-cards {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.la-zillow-site-links {
+  display: inline-flex;
+  align-items: center;
   gap: var(--ui-space-2);
 }
-.la-zillow-window-cards span {
-  height: 64px;
+.la-zillow-site-links b {
+  font-weight: var(--ui-weight-medium);
+}
+.la-zillow-site-signin {
+  padding: var(--ui-space-1) var(--ui-space-2);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-color-on-primary);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-site-main {
+  display: flex;
+}
+.la-zillow-site-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2-5);
+  width: 28px;
+  padding-top: var(--ui-space-2-5);
+  border-right: 1px solid var(--ui-color-border-subtle);
+}
+.la-zillow-site-rail i {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-color-text-secondary);
+}
+.la-zillow-site-content {
+  flex: 1;
+  min-width: 0;
+}
+.la-zillow-site-hero {
+  height: 128px;
+  margin: var(--ui-space-2-5) var(--ui-space-4) 0;
   border-radius: var(--ui-radius-md);
   background: var(--ui-color-surface-muted);
+}
+.la-zillow-site-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin: var(--ui-space-2-5) var(--ui-space-4) var(--ui-space-3);
+  padding: var(--ui-space-2-5) var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface-muted);
+}
+.la-zillow-site-panel span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+}
+.la-zillow-site-panel-line {
+  display: block;
+  width: 60%;
+  height: 8px;
+  border-radius: var(--ui-radius-xs);
+  background: var(--ui-color-text);
+}
+.la-zillow-site-panel-line.is-short {
+  width: 80%;
+  height: 5px;
+  background: var(--ui-color-border-strong);
+}
+.la-zillow-site-panel b {
+  padding: var(--ui-space-1) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-color-on-primary);
+  font-size: var(--ui-text-3xs);
+  font-weight: var(--ui-weight-semibold);
 }
 .la-zillow-setting {
   position: absolute;
@@ -9921,4 +9987,8 @@ a {
 .la-zillow-setting span.is-on + b {
   background: var(--ui-color-primary-soft);
   color: var(--ui-color-primary);
+}
+/* The Zillow window picture is taller than the other tiles' pictures: give it room above the headline. */
+.la-zillow-hero .la-bento-art {
+  min-height: 300px;
 }
