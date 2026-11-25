@@ -65,6 +65,14 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
     ipcRenderer.invoke('leadsghr:scraper:sync', crawlRunIdSchema.parse(jobId)),
   openScraperFolder: () => ipcRenderer.invoke('leadsghr:scraper:open-folder'),
   listScraperJobs: () => ipcRenderer.invoke('leadsghr:scraper:list-jobs'),
+  launchZillow: () => ipcRenderer.invoke('leadsghr:zillow:launch'),
+  closeZillow: () => ipcRenderer.invoke('leadsghr:zillow:close'),
+  zillowStatus: () => ipcRenderer.invoke('leadsghr:zillow:status'),
+  onZillowStatus: (callback: (status: unknown) => void) => {
+    const listener = (_event: unknown, status: unknown) => callback(status)
+    ipcRenderer.on('leadsghr:zillow:status', listener)
+    return () => ipcRenderer.removeListener('leadsghr:zillow:status', listener)
+  },
   onScraperChanged: (callback: (jobIds: string[]) => void) => {
     const listener = (_event: unknown, jobIds: unknown) =>
       callback(Array.isArray(jobIds) ? jobIds.filter((id): id is string => typeof id === 'string') : [])

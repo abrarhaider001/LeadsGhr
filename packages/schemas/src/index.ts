@@ -128,6 +128,8 @@ export const desktopPreferencesSchema = z.object({
   emailVerifyEhlo: z.string().trim().min(1).max(255).default('verify.example.com'),
   emailVerifyPerSession: z.number().int().min(1).max(40).default(8),
   emailVerifyPaceMs: z.number().int().min(0).max(5000).default(400),
+  /** Zillow Scraper: open Zillow in a visible Chrome window (off: Chrome runs in the background). */
+  zillowShowChrome: z.boolean().default(true),
   /** Download new LeadsGhr versions in the background (installed app only). Off: only show that one is available. */
   autoUpdate: z.boolean().default(true),
 })
@@ -174,6 +176,7 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   emailVerifyEhlo: 'verify.example.com',
   emailVerifyPerSession: 8,
   emailVerifyPaceMs: 400,
+  zillowShowChrome: true,
   autoUpdate: true,
 }
 

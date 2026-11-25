@@ -37,7 +37,7 @@ export type MapsScanEvent =
   | { type: 'done'; count: number }
   | { type: 'error'; text: string }
 
-function chromePath(): string {
+export function chromePath(): string {
   const roots = [
     process.env.PROGRAMFILES,
     process.env['PROGRAMFILES(X86)'],

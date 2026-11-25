@@ -612,6 +612,17 @@ const groups: {
     ],
   },
   {
+    title: 'Zillow window',
+    description: 'Choose whether the Chrome window that opens Zillow is visible.',
+    options: [
+      {
+        key: 'zillowShowChrome',
+        title: 'Show Chrome while using Zillow',
+        detail: 'Watch Zillow in a Chrome window. Turn off to run it in the background.',
+      },
+    ],
+  },
+  {
     title: 'Automatic updates',
     description:
       'Applies to the installed app. A downloaded update installs when you restart or close LeadsGhr.',
@@ -1087,12 +1098,13 @@ function DisplaySizeSetting({ value, onChange }: { value: number; onChange(next:
     </section>
   )
 }
-type PreferenceCategory = 'Appearance' | 'Crawler' | 'Search' | 'Email Validation' | 'Updates'
+type PreferenceCategory = 'Appearance' | 'Crawler' | 'Search' | 'Email Validation' | 'Zillow' | 'Updates'
 const PREFERENCE_CATEGORIES: { name: PreferenceCategory; description: string }[] = [
   { name: 'Appearance', description: 'How LeadsGhr looks on this computer.' },
   { name: 'Crawler', description: 'How Crawler and Pipeline read public websites.' },
   { name: 'Search', description: 'What searches and pipelines collect.' },
   { name: 'Email Validation', description: 'How LeadsGhr checks email addresses.' },
+  { name: 'Zillow', description: 'How LeadsGhr opens Zillow.' },
   { name: 'Updates', description: 'How LeadsGhr finds and installs new versions.' },
 ]
 const gearIcon = (
@@ -1127,7 +1139,13 @@ const chevronIcon = (
   </svg>
 )
 const groupCategory = (title: string): PreferenceCategory =>
-  title === 'Crawler' ? 'Crawler' : title === 'Automatic updates' ? 'Updates' : 'Search'
+  title === 'Crawler'
+    ? 'Crawler'
+    : title === 'Automatic updates'
+      ? 'Updates'
+      : title === 'Zillow window'
+        ? 'Zillow'
+        : 'Search'
 
 export function ProfilePage({
   section,

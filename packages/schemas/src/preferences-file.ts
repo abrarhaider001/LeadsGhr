@@ -26,7 +26,7 @@ export const PREFERENCE_VALUE_UPGRADES: Readonly<
  * Every preference except `scanPublicWebsites` (always off) must appear exactly once; the test checks this.
  */
 export const PREFERENCE_SECTIONS: readonly {
-  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'updates'
+  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'zillow' | 'updates'
   title: string
   settings: readonly { key: keyof DesktopPreferences; label: string }[]
 }[] = [
@@ -93,6 +93,11 @@ export const PREFERENCE_SECTIONS: readonly {
       { key: 'emailVerifyPerSession', label: 'Recipients per SMTP session' },
       { key: 'emailVerifyPaceMs', label: 'Wait between recipients' },
     ],
+  },
+  {
+    id: 'zillow',
+    title: 'Zillow',
+    settings: [{ key: 'zillowShowChrome', label: 'Show Chrome while using Zillow' }],
   },
   {
     id: 'updates',

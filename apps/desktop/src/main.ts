@@ -33,6 +33,7 @@ import { autoUpdater } from 'electron-updater'
 import { scanMaps } from './maps-scan'
 import { createCrawlRunStore, registerCrawlRunIpc } from './crawl-runs'
 import { registerScraperIpc } from './scraper-bridge'
+import { registerZillowIpc } from './zillow'
 import { registerPipelinePages } from './pipeline-pages'
 import { abortActiveEmailVerify, registerEmailVerifyIpc } from './email-verify'
 import { registerEmailTemplateIpc } from './email-templates'
@@ -154,6 +155,7 @@ app.whenReady().then(async () => {
   const crawlStore = createCrawlRunStore(localStore().db)
   registerCrawlRunIpc(crawlStore)
   registerScraperIpc(crawlStore)
+  registerZillowIpc(readPreferences)
   registerEmailVerifyIpc(localStore().db)
   registerEmailTemplateIpc()
   // Email Sending and LeadsGhr Scraper: save the extension ZIP (in C:\LeadsGhr\extensions), then confirm with an information dialog.

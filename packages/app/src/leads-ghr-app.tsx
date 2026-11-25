@@ -48,18 +48,22 @@ import {
 } from './account-data'
 import { EmailSendingPage } from './email-sending-page'
 import { ScraperExtensionPage } from './scraper-extension-page'
+import { ZillowMark } from './zillow-mark'
+import { ZillowPage, type ZillowStatus } from './zillow-page'
 import { EmailTemplatesPage } from './email-templates-page'
 import { UpdateBanner, useAppVersion, useUpdateState } from './updates'
 import { LicenseScreen, LicenseSettingsPage, loadLicense } from './license-page'
 import type { LicenseView } from '@leadsghr/license'
 
 /** Sidebar tabs. Each icon is a NavIcon in the duotone line style (packages/ui/src/nav-icons.tsx; AGENTS.md, "Sidebar icons"). */
-const navigation: { label: string; icon: NavIconName; text?: string }[] = [
+/** `brand: 'zillow'` draws the Zillow Scraper house mark (a third-party brand colour) instead of a NavIcon. */
+const navigation: { label: string; icon: NavIconName; text?: string; brand?: 'zillow' }[] = [
   { label: 'Dashboard', icon: 'dashboard' },
   { label: 'Pipeline', icon: 'pipeline' },
   { label: 'Crawler', icon: 'crawler' },
   { label: 'New Search', icon: 'newSearch' },
   { label: 'Niche Library', icon: 'nicheLibrary' },
+  { label: 'Zillow Scraper', icon: 'newSearch', brand: 'zillow' },
   { label: 'Email', icon: 'email' },
   { label: 'Email Sending', icon: 'emailSending', text: 'LeadsGhr Mailer' },
   { label: 'Email Tracking', icon: 'emailTracking', text: 'LeadsGhr Tracker' },
@@ -93,6 +97,7 @@ const descriptions: Record<string, string> = {
   'Email Tracking': 'See when your emails are opened, right in Gmail.',
   'Crawl Results': 'Review businesses found across the selected niche and locations.',
   'LeadsGhr Scraper': "Read Google's business list in your own Chrome and save it here.",
+  'Zillow Scraper': 'Open Zillow in its own Chrome window.',
   'Scraper Results': 'Businesses found by LeadsGhr Scraper on Google Search, saved as they arrive.',
   Leads: 'Review businesses and contacts saved on this computer.',
   Runs: 'Review crawl progress, saved results, and selected state ranges.',
@@ -131,6 +136,8 @@ export function LeadsGhrApp() {
   const downloadMailerRef = useRef<(() => void) | null>(null)
   const downloadTrackerRef = useRef<(() => void) | null>(null)
   const downloadScraperRef = useRef<(() => void) | null>(null)
+  const zillowActionRef = useRef<(() => void) | null>(null)
+  const [zillowOpen, setZillowOpen] = useState(false)
   const [crawlExport, setCrawlExport] = useState<{
     fileName: string
     filePath: string
@@ -389,7 +396,7 @@ export function LeadsGhrApp() {
                   : []
               return children.some((name) => name.includes(query))
             })
-            .map(({ label, icon, text }) => (
+            .map(({ label, icon, text, brand }) => (
               <div key={label} className="la-nav-item">
                 {!navQuery &&
                   (label === 'Dashboard' ||
@@ -444,7 +451,7 @@ export function LeadsGhrApp() {
                   }
                   title={text ?? label}
                 >
-                  <NavIcon name={icon} size={18} />
+                  {brand === 'zillow' ? <ZillowMark size={18} /> : <NavIcon name={icon} size={18} />}
                   <span>{text ?? label}</span>
                   {(label === 'Settings' || label === 'Email') && (
                     <svg
@@ -587,6 +594,18 @@ export function LeadsGhrApp() {
               <Button type="button" onClick={() => downloadScraperRef.current?.()}>
                 <Icon name="download" size={16} /> Download extension ZIP
               </Button>
+            ) : page === 'Zillow Scraper' ? (
+              <Button type="button" onClick={() => zillowActionRef.current?.()}>
+                {zillowOpen ? (
+                  <>
+                    <Icon name="stop" size={16} /> Close Zillow
+                  </>
+                ) : (
+                  <>
+                    <Icon name="play" size={16} /> Launch Zillow
+                  </>
+                )}
+              </Button>
             ) : undefined
           }
         >
@@ -633,6 +652,12 @@ export function LeadsGhrApp() {
                 setOpenScraperJob(job)
                 setPage('Scraper Results')
               }}
+            />
+          ) : page === 'Zillow Scraper' ? (
+            <ZillowPage
+              preferences={preferences}
+              actionRef={zillowActionRef}
+              onStatusChange={(status: ZillowStatus) => setZillowOpen(status.open)}
             />
           ) : page === 'Email Templates' ? (
             <EmailTemplatesPage />

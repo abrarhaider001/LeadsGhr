@@ -9840,3 +9840,85 @@ a {
   right: 320px;
   transform: rotate(-3deg);
 }
+
+/* Zillow Scraper page: the Chrome window picture and the window setting. */
+.la-zillow-window {
+  top: 24px;
+  right: 40px;
+  width: 360px;
+  overflow: hidden;
+  transform: rotate(2deg);
+}
+.la-zillow-window-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: 1px solid var(--ui-color-border-subtle);
+  background: var(--ui-color-surface-muted);
+}
+.la-zillow-window-bar i {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-border-strong);
+}
+.la-zillow-window-bar span {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  margin-left: var(--ui-space-2);
+  padding: var(--ui-space-1) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface);
+  font-size: var(--ui-text-xs);
+}
+.la-zillow-window-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4);
+}
+.la-zillow-window-search {
+  height: 30px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-full);
+}
+.la-zillow-window-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ui-space-2);
+}
+.la-zillow-window-cards span {
+  height: 64px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface-muted);
+}
+.la-zillow-setting {
+  position: absolute;
+  top: 34px;
+  right: 28px;
+  left: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+  box-shadow: var(--ui-shadow-sm);
+  font-size: var(--ui-text-sm);
+}
+.la-zillow-setting b {
+  padding: var(--ui-space-1) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+}
+.la-zillow-setting span.is-on + b {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
