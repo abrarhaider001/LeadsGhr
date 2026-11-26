@@ -14,6 +14,8 @@ import {
   matchingSearchSpeed,
   minutesPerLocation,
   SEARCH_TIMING_LIMITS,
+  ZILLOW_PROFILE_MODE_LABELS,
+  ZILLOW_PROFILE_MODES,
   ZILLOW_TIMING_DEFAULTS,
   ZILLOW_TIMING_LIMITS,
   SEARCH_TIMING_PRESETS,
@@ -22,8 +24,10 @@ import {
   type DesktopPreferences,
   type SearchSpeed,
   type SearchTiming,
+  type ZillowProfileMode,
 } from '@leadsghr/schemas'
 import { saveLocalAccount, type LocalAccount } from './account-data'
+import { CustomSelect } from './custom-select'
 import { UpdatesPanel, type UpdateState } from './updates'
 
 type SettingsBridge = {
@@ -479,6 +483,8 @@ type PreferenceKey = Exclude<
   | 'searchBreakMinutes'
   | 'zillowPagePauseSec'
   | 'zillowLocationPauseSec'
+  | 'zillowProfilePauseSec'
+  | 'zillowProfileMode'
 >
 
 const emailVerifyCheckOptions: { key: EmailVerifyCheckKey; title: string; detail: string }[] = [
@@ -659,6 +665,46 @@ const groups: {
         title: 'Zillow profile link',
         detail: "Show a link to the agent's Zillow profile (opens in your browser).",
       },
+      {
+        key: 'zillowFieldRole',
+        title: 'Team role',
+        detail: 'Show the team role from the profile, for example "Lead of Miller & Company".',
+      },
+      {
+        key: 'zillowFieldPhone',
+        title: 'Phone',
+        detail: "Show the agent's phone number from the profile.",
+      },
+      {
+        key: 'zillowFieldOfficePhone',
+        title: 'Office phone',
+        detail: 'Show the office phone number when the profile lists a second number.',
+      },
+      {
+        key: 'zillowFieldEmail',
+        title: 'Email',
+        detail: "Show the agent's email address from the profile.",
+      },
+      {
+        key: 'zillowFieldAddress',
+        title: 'Office address',
+        detail: 'Show the office address from the profile.',
+      },
+      {
+        key: 'zillowFieldTotalSales',
+        title: 'Total sales',
+        detail: 'Show the total number of sales from the profile.',
+      },
+      {
+        key: 'zillowFieldAveragePrice',
+        title: 'Average price',
+        detail: "Show the average price of the agent's sales.",
+      },
+      {
+        key: 'zillowFieldExperience',
+        title: 'Years of experience',
+        detail: 'Show the years of experience from the profile.',
+      },
     ],
   },
   {
@@ -788,7 +834,7 @@ function ZillowTimingSettings({
   onChange(next: DesktopPreferences): void
 }) {
   const rows: {
-    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec'
+    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec' | 'zillowProfilePauseSec'
     limit: readonly [number, number]
     fallback: number
     title: string
@@ -808,6 +854,13 @@ function ZillowTimingSettings({
       title: 'Pause between locations',
       hint: `Before opening the next city, town, or ZIP code. ${ZILLOW_TIMING_LIMITS.locationPauseSec[0]} to ${ZILLOW_TIMING_LIMITS.locationPauseSec[1]} seconds.`,
     },
+    {
+      key: 'zillowProfilePauseSec',
+      limit: ZILLOW_TIMING_LIMITS.profilePauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
+      title: 'Pause between profiles',
+      hint: `Before opening the next agent's profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
+    },
   ]
   return (
     <div className="la-timing">
@@ -817,6 +870,22 @@ function ZillowTimingSettings({
           How long Zillow Scraper waits between pages. Each pause varies a little at random. Zillow shows its Press
           &amp; Hold check page sooner when pages open quickly, and the scraper stops there.
         </p>
+      </div>
+      <div className="la-profile-option la-timing-row">
+        <span>
+          <strong>Read agent profiles</strong>
+          <small>
+            Open each new agent's profile for the phone, email, office address, and the rest of its summary: after each
+            results page (that page's agents one by one, then the next page), after the location's last page, or not at
+            all.
+          </small>
+        </span>
+        <CustomSelect
+          label="Read agent profiles"
+          value={preferences.zillowProfileMode ?? 'after-each-page'}
+          onChange={(value) => onChange({ ...preferences, zillowProfileMode: value as ZillowProfileMode })}
+          options={ZILLOW_PROFILE_MODES.map((mode) => ({ value: mode, label: ZILLOW_PROFILE_MODE_LABELS[mode] }))}
+        />
       </div>
       {rows.map((row) => (
         <div key={row.key} className="la-profile-option la-timing-row">

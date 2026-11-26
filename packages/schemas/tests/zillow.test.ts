@@ -117,3 +117,72 @@ test('Zillow extension jobs are read leniently and validated', async () => {
   })
   assert.equal(result.success, true)
 })
+
+test('Zillow agent profiles are read from their summary block', async () => {
+  const { parseZillowProfile } = await import('../src/zillow')
+  // A team profile (text as Zillow shows it, shortened): the sales carousel above, then the summary block.
+  const team = parseZillowProfile(
+    'https://www.zillow.com/profile/JeremyMillerRealtor',
+    {
+      text: [
+        'Jeremy Miller', '(Prefer not to say)', 'Local Realty', 'Lead of Miller & Company', '5.0', 'stars', '498 team reviews', 'TEAM',
+        'Recent Sales', '54', 'Sales last 12 months', '1,489', 'Total sales',
+        'Contact Miller & Company', 'Name', 'Phone', 'Email', 'Message',
+        'TEAM', 'Jeremy Miller', '(Prefer not to say)', 'Local Realty', 'Lead of Miller & Company', '5.0', 'stars', '498 team reviews',
+        '53', 'sales last 12 months', '1,489', 'total sales', '$18K-$1.3M', 'price range', '$348K', 'average price',
+        '20', 'years of experience', 'See license information', '(205) 451-3044', '(205) 451-3044',
+        'millercompanyrealestate@gmail.com', '4000 Eagle Point Corporate Dr', 'Birmingham, AL, 35242', 'Nearby cities',
+      ].join('\n'),
+      links: [
+        { href: 'http://www.localrealtyflatfee.com/', text: 'FULL SERVICE FLAT LISTING FEE' },
+        { href: 'tel:(205) 451-3044', text: '(205) 451-3044' },
+        { href: 'tel:(205) 451-3044', text: '(205) 451-3044' },
+        { href: 'mailto:millercompanyrealestate@gmail.com', text: 'millercompanyrealestate@gmail.com' },
+        { href: 'https://maps.google.com/?q=4000+Eagle+Point+Corporate+Dr%2C+Birmingham%2C+AL%2C+35242', text: '4000 Eagle Point Corporate Dr\nBirmingham, AL, 35242' },
+      ],
+    },
+    { name: 'Jeremy Miller', brokerage: 'Local Realty' },
+    '2026-11-27T10:00:00.000Z',
+  )
+  assert.deepEqual(team, {
+    profileUrl: 'https://www.zillow.com/profile/JeremyMillerRealtor',
+    role: 'Lead of Miller & Company',
+    phone: '(205) 451-3044',
+    officePhone: '(205) 451-3044',
+    email: 'millercompanyrealestate@gmail.com',
+    address: '4000 Eagle Point Corporate Dr, Birmingham, AL, 35242',
+    salesLast12Months: 53,
+    totalSales: 1489,
+    priceRange: '$18K-$1.3M',
+    averagePrice: '$348K',
+    experienceYears: 20,
+    readAt: '2026-11-27T10:00:00.000Z',
+  })
+  // A single agent with one phone and no years of experience: those stay empty (shown as "-").
+  const agent = parseZillowProfile(
+    'https://www.zillow.com/profile/ajohns61',
+    {
+      text: [
+        'Andy Johns', 'Lan Darty Real Estate and Development', '5.0', 'stars', '33 reviews',
+        '25', 'sales last 12 months', '257', 'total sales', '$12K-$605K', 'price range', '$131K', 'average price',
+        'See license information', '(334) 685-2438', 'ajohns61@yahoo.com', '3124 W. Main St. Suite 6', 'Dothan, AL, 36305', 'Nearby cities',
+      ].join('\n'),
+      links: [
+        { href: 'tel:(334) 685-2438', text: '(334) 685-2438' },
+        { href: 'mailto:ajohns61@yahoo.com', text: 'ajohns61@yahoo.com' },
+        { href: 'https://maps.google.com/?q=3124+W.+Main+St.+Suite+6%2C+Dothan%2C+AL%2C+36305', text: '3124 W. Main St. Suite 6\nDothan, AL, 36305' },
+      ],
+    },
+    { name: 'Andy Johns', brokerage: 'Lan Darty Real Estate and Development' },
+  )
+  assert.equal(agent.role, '')
+  assert.equal(agent.phone, '(334) 685-2438')
+  assert.equal(agent.officePhone, '')
+  assert.equal(agent.address, '3124 W. Main St. Suite 6, Dothan, AL, 36305')
+  assert.equal(agent.totalSales, 257)
+  assert.equal(agent.experienceYears, null)
+  // A page that is not a profile yields an empty profile.
+  const empty = parseZillowProfile('https://www.zillow.com/profile/x', { text: 'Something else', links: [] }, { name: 'X', brokerage: '' })
+  assert.equal(empty.salesLast12Months, null)
+  assert.equal(empty.phone, '')
+})

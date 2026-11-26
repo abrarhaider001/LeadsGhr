@@ -13,6 +13,7 @@ import {
   zillowScrapeStartSchema,
   type ZillowCoverageCounts,
   type ZillowAgentCard,
+  type ZillowAgentProfile,
   type ZillowAgentRow,
   type ZillowCoverageStatus,
   type ZillowCoverageSummary,
@@ -37,6 +38,10 @@ export function createZillowCoverageStore(db: Database.Database) {
     CREATE TABLE IF NOT EXISTS zillow_agents (id TEXT PRIMARY KEY, profile_url TEXT NOT NULL UNIQUE, name TEXT NOT NULL, brokerage TEXT NOT NULL DEFAULT '', team INTEGER NOT NULL DEFAULT 0, rating REAL, reviews INTEGER NOT NULL DEFAULT 0, price_range TEXT NOT NULL DEFAULT '', sales_last_12_months INTEGER NOT NULL DEFAULT 0, first_seen_at TEXT NOT NULL, updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS zillow_agent_locations (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES zillow_agents(id) ON DELETE CASCADE, run_id TEXT NOT NULL REFERENCES zillow_coverage_runs(id) ON DELETE CASCADE, location_key TEXT NOT NULL, sales_in_location INTEGER NOT NULL DEFAULT 0, seen_at TEXT NOT NULL, UNIQUE (agent_id, run_id, location_key));
     CREATE INDEX IF NOT EXISTS zillow_agent_locations_run_idx ON zillow_agent_locations(run_id);`)
+  // Agent profiles (read by LeadsGhr Zillow from each agent's Zillow profile) are kept as JSON on the agent. Databases
+  // created before profiles existed get the column here; their agents have no profile until it is read.
+  const agentColumns = db.prepare('PRAGMA table_info(zillow_agents)').all() as { name: string }[]
+  if (!agentColumns.some((column) => column.name === 'profile_json')) db.exec('ALTER TABLE zillow_agents ADD COLUMN profile_json TEXT')
 
   function start(keys: string[]): string {
     const locations = [...new Set(keys)].map(parseZillowLocationKey).filter((item) => item !== null)
@@ -140,6 +145,14 @@ export function createZillowCoverageStore(db: Database.Database) {
     })()
   }
 
+  /** Saves profiles read by LeadsGhr Zillow onto their agents (matched by profile link; unknown agents are skipped). */
+  function saveProfiles(profiles: ZillowAgentProfile[]) {
+    const update = db.prepare('UPDATE zillow_agents SET profile_json = ?, updated_at = ? WHERE profile_url = ?')
+    db.transaction(() => {
+      for (const { profileUrl, ...profile } of profiles) update.run(JSON.stringify(profile), profile.readAt, profileUrl)
+    })()
+  }
+
   /** Different agents seen in a run. */
   function agentCount(runId: string): number {
     return (
@@ -154,7 +167,7 @@ export function createZillowCoverageStore(db: Database.Database) {
     const rows = db
       .prepare(
         `SELECT a.id, a.profile_url, a.name, a.brokerage, a.team, a.rating, a.reviews, a.price_range,
-           a.sales_last_12_months, MIN(l.seen_at) AS seen_at, SUM(l.sales_in_location) AS sales_in_location,
+           a.sales_last_12_months, a.profile_json, MIN(l.seen_at) AS seen_at, SUM(l.sales_in_location) AS sales_in_location,
            json_group_array(json_object('state', i.state, 'kind', i.kind, 'name', i.name)) AS locations
          FROM zillow_agent_locations l
          JOIN zillow_agents a ON a.id = l.agent_id
@@ -173,6 +186,7 @@ export function createZillowCoverageStore(db: Database.Database) {
       reviews: number
       price_range: string
       sales_last_12_months: number
+      profile_json: string | null
       seen_at: string
       sales_in_location: number
       locations: string
@@ -189,13 +203,14 @@ export function createZillowCoverageStore(db: Database.Database) {
       salesLast12Months: row.sales_last_12_months,
       salesInLocation: row.sales_in_location,
       seenAt: row.seen_at,
+      profile: row.profile_json ? (JSON.parse(row.profile_json) as ZillowAgentRow['profile']) : null,
       locations: (JSON.parse(row.locations) as { state: string; kind: ZillowLocationKind; name: string }[]).map(
         zillowLocationLabel,
       ),
     }))
   }
 
-  return { start, summary, latest, mark, pending, saveCards, agentCount, agents }
+  return { start, summary, latest, mark, pending, saveCards, saveProfiles, agentCount, agents }
 }
 
 export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowCoverageStore>) {

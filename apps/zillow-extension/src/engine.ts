@@ -1,12 +1,14 @@
 import {
   classifyZillowResultsPage,
   parseZillowAgentCard,
+  parseZillowProfile,
   ZILLOW_EXT_FORMAT_VERSION,
   zillowPauseMs,
   zillowProgressFile,
   zillowResultFile,
   ZILLOW_TIMING_LIMITS,
   type ZillowAgentCard,
+  type ZillowProfilePage,
   type ZillowExtProgress,
   type ZillowExtResult,
   type ZillowJob,
@@ -15,6 +17,8 @@ import { writeDataFile } from './data-folder'
 import {
   DONE_KEY,
   finishedLocations,
+  PROFILES_KEY,
+  readProfilesDone,
   JOB_PROGRESS_KEY,
   PROGRESS_KEY,
   readJobProgress,
@@ -38,6 +42,8 @@ const MAX_PAGES = 100
 const SETTLE_MS = 8000
 const RECHECK_MS = 3000
 const READ_ATTEMPTS = 4
+/** After opening an agent's profile, wait this long before reading it. */
+const PROFILE_SETTLE_MS = 6000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -92,6 +98,20 @@ async function scrollToPager(): Promise<boolean> {
   return false
 }
 
+/**
+ * Runs in the Zillow tab on an agent's profile: the visible text and the contact links outside the footer (phone,
+ * email, and the Google Maps link of the office address). Zillow's own links are in the footer and are left out.
+ */
+function readProfilePage(): ZillowProfilePage {
+  return {
+    text: `${document.title}\n${document.body ? document.body.innerText.slice(0, 80000) : ''}`,
+    links: [...document.querySelectorAll('a[href]')]
+      .filter((link) => !link.closest('footer'))
+      .map((link) => ({ href: (link as HTMLAnchorElement).href, text: (link as HTMLElement).innerText }))
+      .filter((link) => /^(tel|mailto):/i.test(link.href) || /google\.[a-z.]+\/(maps)?\/?\?q=/i.test(link.href)),
+  }
+}
+
 async function inject<T>(tabId: number, func: () => T | Promise<T>): Promise<T | undefined> {
   const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func })
   return injection?.result as T | undefined
@@ -139,6 +159,48 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
     return paused ? ('paused' as const) : ('stopped' as const)
   }
 
+  // Profiles already read in this job (an agent listed in several locations is read once).
+  const profilesDone = await readProfilesDone(job.id)
+  const profileMode = job.pacing.profileMode ?? 'after-each-page'
+  const profilePause = job.pacing.profilePauseSec ?? 10
+
+  /**
+   * Opens each agent's profile in the location's tab, one by one, reads its summary, and saves it with the location's
+   * result. Returns 'blocked' at Zillow's check page, 'stopped' when the user stops or pauses, otherwise 'ok'.
+   */
+  async function readProfiles(
+    cards: ZillowAgentCard[],
+    result: ZillowExtResult,
+    save: () => Promise<void>,
+    where: string,
+  ): Promise<'ok' | 'blocked' | 'stopped'> {
+    const todo = cards.filter((card) => !profilesDone.has(card.profileUrl))
+    for (const [index, card] of todo.entries()) {
+      if (control.action !== 'run') return 'stopped'
+      const wait = zillowPauseMs(profilePause, ZILLOW_TIMING_LIMITS.profilePauseSec[0])
+      await report('running', `${where}: waiting about ${Math.round(wait / 1000)} seconds, then profile ${index + 1} of ${todo.length} (${card.name})…`)
+      await pause(wait, control)
+      if (control.action !== 'run') return 'stopped'
+      await report('running', `${where}: reading profile ${index + 1} of ${todo.length}, ${card.name}…`)
+      await chrome.tabs.update(tabId!, { url: card.profileUrl })
+      await waitForTab(tabId!)
+      await pause(PROFILE_SETTLE_MS, control)
+      if (control.action !== 'run') return 'stopped'
+      const page = await inject(tabId!, readProfilePage).catch(() => undefined)
+      if (page && classifyZillowResultsPage(page.text, 0) === 'check') {
+        await save()
+        await report('blocked', `Zillow showed its Press & Hold check page on ${card.name}'s profile (${where}). Stopped there; start again later to continue.`)
+        return 'blocked'
+      }
+      result.profiles.push(parseZillowProfile(card.profileUrl, page ?? { text: '', links: [] }, card))
+      profilesDone.add(card.profileUrl)
+      counts.profiles = (counts.profiles ?? 0) + 1
+      await save()
+      await chrome.storage.local.set({ [PROFILES_KEY(job.id)]: [...profilesDone] })
+    }
+    return 'ok'
+  }
+
   try {
     for (const location of job.locations) {
       current = location.index
@@ -162,6 +224,7 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
         complete: false,
         updatedAt: new Date().toISOString(),
         cards: [],
+        profiles: [],
       }
       // A location that was cut short earlier starts again from its first page: drop its earlier count.
       counts.agents = Math.max(0, counts.agents - (counts.perLocation[location.index] ?? 0))
@@ -223,7 +286,16 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
         await report('running', `Reading ${location.label}, page ${page}: ${result.cards.length} agents so far. Scrolling to the page numbers…`)
         await inject(tabId, scrollToPager).catch(() => false)
         const after = await inject(tabId, readAgentsPage).catch(() => undefined)
-        if (!(after?.hasNext ?? read.hasNext) || page >= MAX_PAGES) {
+        const lastPage = !(after?.hasNext ?? read.hasNext) || page >= MAX_PAGES
+        if (profileMode === 'after-each-page') {
+          const outcome = await readProfiles(fresh, result, save, `${location.label}, page ${page}`)
+          if (outcome === 'blocked') return 'blocked'
+          if (outcome === 'stopped') {
+            await save()
+            return await stopped()
+          }
+        }
+        if (lastPage) {
           result.complete = true
           break
         }
@@ -235,6 +307,16 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
           return await stopped()
         }
         await chrome.tabs.update(tabId, { url: `${location.url}?page=${page + 1}` })
+      }
+      if (profileMode === 'after-location' && result.outcome === 'agents') {
+        result.complete = false
+        const outcome = await readProfiles(result.cards, result, save, location.label)
+        if (outcome === 'blocked') return 'blocked'
+        if (outcome === 'stopped') {
+          await save()
+          return await stopped()
+        }
+        result.complete = true
       }
       await save(true)
       done.add(location.index)

@@ -152,8 +152,8 @@ function Popup() {
                     <small>agents</small>
                   </div>
                   <div>
-                    <b>{counts?.withAgents ?? 0}</b>
-                    <small>with agents</small>
+                    <b>{counts?.profiles ?? 0}</b>
+                    <small>profiles read</small>
                   </div>
                   <div>
                     <b>{counts?.noAgents ?? 0}</b>

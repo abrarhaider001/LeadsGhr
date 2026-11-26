@@ -144,6 +144,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       if (result.complete && result.outcome === 'none') noAgents++
       if (imported.get(path) === result.updatedAt) continue
       if (result.cards.length) store.saveCards(job.runId, result.key, result.cards)
+      if (result.profiles.length) store.saveProfiles(result.profiles)
       if (result.complete) {
         if (result.outcome === 'agents')
           store.mark(
@@ -222,7 +223,12 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       ),
       locations,
       // The pauses chosen in Preferences → Zillow → Zillow timing, kept with the job.
-      pacing: { pagePauseSec: preferences.zillowPagePauseSec, locationPauseSec: preferences.zillowLocationPauseSec },
+      pacing: {
+        pagePauseSec: preferences.zillowPagePauseSec,
+        locationPauseSec: preferences.zillowLocationPauseSec,
+        profileMode: preferences.zillowProfileMode,
+        profilePauseSec: preferences.zillowProfilePauseSec,
+      },
     }
     await mkdir(dataFolder(), { recursive: true })
     const list: ZillowJobList = {

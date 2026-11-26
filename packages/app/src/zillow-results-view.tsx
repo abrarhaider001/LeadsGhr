@@ -32,6 +32,28 @@ const COLUMN_PREFERENCE: Record<string, keyof DesktopPreferences> = {
   salesLast12Months: 'zillowFieldSales',
   locations: 'zillowFieldListedIn',
   profileUrl: 'zillowFieldProfile',
+  role: 'zillowFieldRole',
+  phone: 'zillowFieldPhone',
+  officePhone: 'zillowFieldOfficePhone',
+  email: 'zillowFieldEmail',
+  address: 'zillowFieldAddress',
+  totalSales: 'zillowFieldTotalSales',
+  averagePrice: 'zillowFieldAveragePrice',
+  experienceYears: 'zillowFieldExperience',
+}
+
+/** Shown in a cell when Zillow shows nothing for it (or the agent's profile has not been read yet). */
+const DASH = '-'
+const orDash = (value: string | number | null | undefined) =>
+  value === null || value === undefined || value === '' ? DASH : typeof value === 'number' ? value.toLocaleString() : value
+function Ellipsis({ text }: { text?: string | null }) {
+  return text ? (
+    <span className="la-result-ellipsis" title={text}>
+      {text}
+    </span>
+  ) : (
+    <>{DASH}</>
+  )
 }
 
 const errorText = (error: unknown) =>
@@ -79,7 +101,20 @@ export function ZillowResultsView({
     const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
     if (!words.length) return rows
     return rows.filter((row) => {
-      const text = [row.name, row.brokerage, row.priceRange, row.profileUrl, ...row.locations].join(' ').toLocaleLowerCase()
+      const text = [
+        row.name,
+        row.brokerage,
+        row.priceRange,
+        row.profileUrl,
+        row.profile?.role,
+        row.profile?.phone,
+        row.profile?.officePhone,
+        row.profile?.email,
+        row.profile?.address,
+        ...row.locations,
+      ]
+        .join(' ')
+        .toLocaleLowerCase()
       return words.every((word) => text.includes(word))
     })
   }, [rows, query])
@@ -148,7 +183,7 @@ export function ZillowResultsView({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search agents: name, brokerage, location..."
+            placeholder="Search agents: name, phone, email, address, location..."
             aria-label="Search the agents table"
           />
         </label>
@@ -191,7 +226,7 @@ export function ZillowResultsView({
             header: 'Brokerage',
             cell: (row) => (
               <span className="la-result-ellipsis" title={row.brokerage}>
-                {row.brokerage || 'Not shown'}
+                {orDash(row.brokerage)}
               </span>
             ),
           },
@@ -203,10 +238,15 @@ export function ZillowResultsView({
           {
             field: 'rating',
             header: 'Rating',
-            cell: (row) => (row.rating === null ? 'No reviews' : `${row.rating.toFixed(1)} (${row.reviews.toLocaleString()})`),
+            cell: (row) => (row.rating === null ? DASH : `${row.rating.toFixed(1)} (${row.reviews.toLocaleString()})`),
           },
-          { field: 'priceRange', header: 'Price range', cell: (row) => row.priceRange || 'Not shown' },
-          { field: 'salesLast12Months', header: 'Sales (12 mo)', cell: (row) => row.salesLast12Months.toLocaleString() },
+          // The profile's figures are newer than the results card's, so they are shown once the profile is read.
+          { field: 'priceRange', header: 'Price range', cell: (row) => orDash(row.profile?.priceRange || row.priceRange) },
+          {
+            field: 'salesLast12Months',
+            header: 'Sales (12 mo)',
+            cell: (row) => orDash(row.profile?.salesLast12Months ?? row.salesLast12Months),
+          },
           {
             field: 'locations',
             header: 'Listed in',
@@ -216,6 +256,14 @@ export function ZillowResultsView({
               </span>
             ),
           },
+          { field: 'role', header: 'Role', cell: (row) => <Ellipsis text={row.profile?.role} /> },
+          { field: 'phone', header: 'Phone', cell: (row) => orDash(row.profile?.phone) },
+          { field: 'officePhone', header: 'Office phone', cell: (row) => orDash(row.profile?.officePhone) },
+          { field: 'email', header: 'Email', cell: (row) => <Ellipsis text={row.profile?.email} /> },
+          { field: 'address', header: 'Office address', cell: (row) => <Ellipsis text={row.profile?.address} /> },
+          { field: 'totalSales', header: 'Total sales', cell: (row) => orDash(row.profile?.totalSales) },
+          { field: 'averagePrice', header: 'Average price', cell: (row) => orDash(row.profile?.averagePrice) },
+          { field: 'experienceYears', header: 'Experience (years)', cell: (row) => orDash(row.profile?.experienceYears) },
           {
             field: 'profileUrl',
             header: 'Zillow profile',

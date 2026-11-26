@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SEARCH_SPEEDS, SEARCH_TIMING_LIMITS, SEARCH_TIMING_PRESETS } from './search-timing'
-import { ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
+import { ZILLOW_PROFILE_MODES, ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
 
 export const leadSchema = z.object({
   id: z.string().optional(),
@@ -139,6 +139,22 @@ export const desktopPreferencesSchema = z.object({
   zillowFieldSales: z.boolean().default(false),
   zillowFieldListedIn: z.boolean().default(false),
   zillowFieldProfile: z.boolean().default(true),
+  /** Columns filled from the agent's profile (when profiles are read). */
+  zillowFieldRole: z.boolean().default(true),
+  zillowFieldPhone: z.boolean().default(true),
+  zillowFieldOfficePhone: z.boolean().default(true),
+  zillowFieldEmail: z.boolean().default(true),
+  zillowFieldAddress: z.boolean().default(true),
+  zillowFieldTotalSales: z.boolean().default(true),
+  zillowFieldAveragePrice: z.boolean().default(true),
+  zillowFieldExperience: z.boolean().default(true),
+  /** When LeadsGhr Zillow opens agents' profiles, and the pause between two profiles (seconds, about). */
+  zillowProfileMode: z.enum(ZILLOW_PROFILE_MODES).default('after-each-page'),
+  zillowProfilePauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.profilePauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.profilePauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.profilePauseSec),
   zillowPagePauseSec: z
     .number()
     .min(ZILLOW_TIMING_LIMITS.pagePauseSec[0])
@@ -203,6 +219,16 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   zillowFieldSales: false,
   zillowFieldListedIn: false,
   zillowFieldProfile: true,
+  zillowFieldRole: true,
+  zillowFieldPhone: true,
+  zillowFieldOfficePhone: true,
+  zillowFieldEmail: true,
+  zillowFieldAddress: true,
+  zillowFieldTotalSales: true,
+  zillowFieldAveragePrice: true,
+  zillowFieldExperience: true,
+  zillowProfileMode: 'after-each-page',
+  zillowProfilePauseSec: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
   zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
   zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,

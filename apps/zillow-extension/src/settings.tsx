@@ -345,8 +345,8 @@ function Settings() {
               <small>agents</small>
             </div>
             <div>
-              <b>{counts.withAgents}</b>
-              <small>locations with agents</small>
+              <b>{counts.profiles ?? 0}</b>
+              <small>profiles read</small>
             </div>
             <div>
               <b>{counts.noAgents}</b>
@@ -407,8 +407,12 @@ function Settings() {
             </table>
           </div>
           <p className="sc-muted sc-small">
-            About {job.pacing.pagePauseSec} seconds between results pages and {job.pacing.locationPauseSec} seconds between
-            locations (from LeadsGhr's Zillow timing when this job was sent). If Zillow shows its Press &amp; Hold page,
+            About {job.pacing.pagePauseSec} seconds between results pages, {job.pacing.locationPauseSec} seconds between
+            locations, and{' '}
+            {job.pacing.profileMode === 'off'
+              ? 'no agent profiles'
+              : `${job.pacing.profilePauseSec} seconds between agent profiles (${job.pacing.profileMode === 'after-location' ? "after each location's last page" : 'after each results page'})`}{' '}
+            (from LeadsGhr's Zillow timing when this job was sent). If Zillow shows its Press &amp; Hold page,
             LeadsGhr Zillow stops and keeps what it saved. Tip: run it in a Chrome profile kept for this.
           </p>
         </section>

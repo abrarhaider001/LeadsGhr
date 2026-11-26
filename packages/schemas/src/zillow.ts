@@ -16,8 +16,21 @@ import { z } from 'zod'
 export const ZILLOW_TIMING_LIMITS = {
   pagePauseSec: [10, 120],
   locationPauseSec: [15, 300],
+  profilePauseSec: [5, 120],
 } as const
-export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30 } as const
+export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10 } as const
+
+/**
+ * When LeadsGhr Zillow opens agents' profiles: after each results page (that page's agents, one by one, before the
+ * next page), after the location's last results page, or never (only the results list is read).
+ */
+export const ZILLOW_PROFILE_MODES = ['after-each-page', 'after-location', 'off'] as const
+export type ZillowProfileMode = (typeof ZILLOW_PROFILE_MODES)[number]
+export const ZILLOW_PROFILE_MODE_LABELS: Record<ZillowProfileMode, string> = {
+  'after-each-page': 'After each results page',
+  'after-location': "After the location's last page",
+  off: 'Do not open profiles',
+}
 
 /** A pause of about `seconds` (±25%, at least `lowest`), in milliseconds. */
 export function zillowPauseMs(seconds: number, lowest: number): number {
@@ -219,6 +232,8 @@ export type ZillowScrapeProgress = {
 
 /** One saved agent as shown in the Zillow results table and the CSV export. */
 export type ZillowAgentRow = ZillowAgentCard & {
+  /** The profile's summary, once LeadsGhr Zillow has read the agent's profile (null until then). */
+  profile: Omit<ZillowAgentProfile, 'profileUrl'> | null
   id: string
   /** The locations of the run the agent was listed in ("Abbeville, AL", "ZIP 35116, AL"). */
   locations: string[]
@@ -251,6 +266,13 @@ const zillowTimingSchema = z.object({
     .number()
     .min(ZILLOW_TIMING_LIMITS.locationPauseSec[0])
     .max(ZILLOW_TIMING_LIMITS.locationPauseSec[1]),
+  // Jobs sent before agent profiles existed have neither: they read profiles after each page, 10 seconds apart.
+  profileMode: z.enum(ZILLOW_PROFILE_MODES).default('after-each-page'),
+  profilePauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.profilePauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.profilePauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.profilePauseSec),
 })
 
 export const zillowJobSchema = z.object({
@@ -331,6 +353,8 @@ export const zillowExtResultSchema = z.object({
   complete: z.boolean(),
   updatedAt: z.string(),
   cards: z.array(zillowAgentCardSchema).max(5000),
+  /** The agents' profiles read for this location (results files written before profiles existed have none). */
+  profiles: z.array(z.lazy(() => zillowAgentProfileSchema)).max(5000).default([]),
 })
 export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
 
@@ -358,4 +382,108 @@ export type ZillowJobSummary = {
   message: string
   /** Different agents saved for the job's run. */
   agents: number
+}
+
+/*
+ * Agent profiles (https://www.zillow.com/profile/<id>). LeadsGhr Zillow reads the profile's summary block (the one
+ * with "sales last 12 months", "total sales", "price range", "average price", "years of experience", the phone
+ * numbers, email, and office address): the visible text plus the links outside the page footer. In that block each
+ * value is on the line before its label ("53" then "sales last 12 months"); the phone numbers are tel: links (the
+ * agent's first, then the office), the email a mailto: link, and the address a Google Maps link. The contact form is
+ * never used. A field the profile does not show stays empty and is shown as "-".
+ */
+export const zillowAgentProfileSchema = z.object({
+  profileUrl: z.string().url().startsWith('https://www.zillow.com/profile/'),
+  /** Team role, for example "Lead of Miller & Company". */
+  role: z.string().max(200),
+  phone: z.string().max(40),
+  officePhone: z.string().max(40),
+  email: z.string().max(200),
+  address: z.string().max(300),
+  salesLast12Months: z.number().int().min(0).nullable(),
+  totalSales: z.number().int().min(0).nullable(),
+  priceRange: z.string().max(40),
+  averagePrice: z.string().max(40),
+  experienceYears: z.number().int().min(0).max(100).nullable(),
+  readAt: z.string(),
+})
+export type ZillowAgentProfile = z.infer<typeof zillowAgentProfileSchema>
+
+/** What LeadsGhr Zillow reads from a profile page: the visible text and the links outside the footer. */
+export type ZillowProfilePage = { text: string; links: { href: string; text: string }[] }
+
+/** Reads one profile page into the profile fields. `name` and `brokerage` come from the agent's card. */
+export function parseZillowProfile(
+  profileUrl: string,
+  page: ZillowProfilePage,
+  card: { name: string; brokerage: string },
+  readAt = new Date().toISOString(),
+): ZillowAgentProfile {
+  const lines = page.text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  // The summary block: the last "sales last 12 months" label (lowercase; the sales carousel higher up is capitalised).
+  let summaryAt = -1
+  for (let index = lines.length - 1; index >= 0; index--)
+    if (/^sales? last 12 months$/.test(lines[index]!)) {
+      summaryAt = index
+      break
+    }
+  const stat = (label: RegExp) => {
+    if (summaryAt < 0) return ''
+    for (let index = summaryAt; index < Math.min(lines.length, summaryAt + 12); index++)
+      if (label.test(lines[index]!)) return lines[index - 1] ?? ''
+    return ''
+  }
+  const count = (value: string) => {
+    const match = value.replace(/,/g, '').match(/^\d+/)
+    return match ? Number(match[0]) : null
+  }
+  // The role: a line such as "Lead of Miller & Company" between the name and the rating, just above the summary.
+  let role = ''
+  if (summaryAt > 0) {
+    const nameAt = lines.lastIndexOf(card.name, summaryAt)
+    for (let index = nameAt + 1; nameAt >= 0 && index < summaryAt; index++) {
+      const line = lines[index]!
+      if (/^\d(\.\d)?$|^stars$|reviews$/i.test(line)) break
+      if (line !== card.brokerage && !/^\(.*\)$/.test(line) && / of /i.test(line)) role = line
+    }
+  }
+  const phones: string[] = []
+  let email = ''
+  let address = ''
+  for (const link of page.links) {
+    let url: URL
+    try {
+      url = new URL(link.href)
+    } catch {
+      continue
+    }
+    if (url.protocol === 'tel:') {
+      const number = (link.text || decodeURIComponent(url.pathname)).trim()
+      if (number) phones.push(number)
+    } else if (url.protocol === 'mailto:' && !email) email = decodeURIComponent(url.pathname).trim()
+    else if (!address && /^https?:$/.test(url.protocol) && /(^|\.)google\.[a-z.]+$/i.test(url.hostname) && url.searchParams.get('q'))
+      address =
+        link.text
+          .split('\n')
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .join(', ') || (url.searchParams.get('q') ?? '')
+  }
+  return {
+    profileUrl,
+    role,
+    phone: phones[0] ?? '',
+    officePhone: phones[1] ?? '',
+    email,
+    address,
+    salesLast12Months: count(stat(/^sales? last 12 months$/)),
+    totalSales: count(stat(/^total sales$/)),
+    priceRange: stat(/^price range$/),
+    averagePrice: stat(/^average price$/),
+    experienceYears: count(stat(/^years of experience$/)),
+    readAt,
+  }
 }

@@ -19,8 +19,15 @@ import { readDataFile, writeDataFile } from './data-folder'
 
 export const COMMAND_KEY = 'zillow.command'
 export type Command = { action: 'start' | 'pause' | 'stop'; jobId?: string; at: number }
-/** agents: agents read in the job; withAgents / noAgents: finished locations; perLocation: agents per location. */
-export type Counts = { agents: number; withAgents: number; noAgents: number; perLocation: Record<number, number> }
+/** agents: agents read in the job; profiles: agents' profiles read; withAgents / noAgents: finished locations;
+ *  perLocation: agents per location. */
+export type Counts = {
+  agents: number
+  profiles?: number
+  withAgents: number
+  noAgents: number
+  perLocation: Record<number, number>
+}
 export type StoredProgress = ZillowExtProgress & { counts?: Counts; page?: number; startedAt?: number }
 
 /** The live run (any job), written by the engine while it works. */
@@ -29,6 +36,8 @@ export const PROGRESS_KEY = 'zillow.progress'
 export const JOB_PROGRESS_KEY = (jobId: string) => `zillow.job.${jobId}`
 /** The locations of a job that are finished (their indexes). */
 export const DONE_KEY = (jobId: string) => `zillow.done.${jobId}`
+/** The agents' profiles a job has read (their profile links), so each is opened once per job. */
+export const PROFILES_KEY = (jobId: string) => `zillow.profiles.${jobId}`
 /** The job picked in the popup or on the page. */
 export const SELECTED_KEY = 'zillow.selectedJob'
 
@@ -57,12 +66,17 @@ export async function finishedLocations(jobId: string): Promise<Set<number>> {
   return new Set(Array.isArray(saved) ? (saved as number[]) : [])
 }
 
+export async function readProfilesDone(jobId: string): Promise<Set<string>> {
+  const saved = (await chrome.storage.local.get(PROFILES_KEY(jobId)))[PROFILES_KEY(jobId)]
+  return new Set(Array.isArray(saved) ? (saved as string[]) : [])
+}
+
 /** Hides a job from the list (the desktop app keeps its run and the agents already saved). Needs the data folder. */
 export async function removeJob(jobId: string) {
   const parsed = zillowRemovedJobsSchema.safeParse(await readDataFile(ZILLOW_REMOVED_FILE))
   const ids = parsed.success ? parsed.data.ids : []
   if (!ids.includes(jobId)) await writeDataFile(ZILLOW_REMOVED_FILE, { version: ZILLOW_EXT_FORMAT_VERSION, ids: [...ids, jobId] })
-  await chrome.storage.local.remove([JOB_PROGRESS_KEY(jobId), DONE_KEY(jobId)])
+  await chrome.storage.local.remove([JOB_PROGRESS_KEY(jobId), DONE_KEY(jobId), PROFILES_KEY(jobId)])
 }
 
 export async function sendCommand(action: Command['action'], jobId?: string) {
