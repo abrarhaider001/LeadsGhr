@@ -129,8 +129,6 @@ export const desktopPreferencesSchema = z.object({
   emailVerifyEhlo: z.string().trim().min(1).max(255).default('verify.example.com'),
   emailVerifyPerSession: z.number().int().min(1).max(40).default(8),
   emailVerifyPaceMs: z.number().int().min(0).max(5000).default(400),
-  /** Zillow Scraper: open Zillow in a visible Chrome window (off: Chrome runs in the background). */
-  zillowShowChrome: z.boolean().default(true),
   /** Zillow Scraper: pause between two results pages of a location, and between two locations (seconds, about). */
   zillowPagePauseSec: z
     .number()
@@ -188,7 +186,6 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   emailVerifyEhlo: 'verify.example.com',
   emailVerifyPerSession: 8,
   emailVerifyPaceMs: 400,
-  zillowShowChrome: true,
   zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
   zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,

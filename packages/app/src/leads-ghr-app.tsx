@@ -97,7 +97,7 @@ const descriptions: Record<string, string> = {
   'Email Tracking': 'See when your emails are opened, right in Gmail.',
   'Crawl Results': 'Review businesses found across the selected niche and locations.',
   'LeadsGhr Scraper': "Read Google's business list in your own Chrome and save it here.",
-  'Zillow Scraper': 'Open Zillow in its own Chrome window.',
+  'Zillow Scraper': 'Collect real estate agents from Zillow with the LeadsGhr Zillow extension.',
   'Scraper Results': 'Businesses found by LeadsGhr Scraper on Google Search, saved as they arrive.',
   Leads: 'Review businesses and contacts saved on this computer.',
   Runs: 'Review crawl progress, saved results, and selected state ranges.',

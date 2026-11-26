@@ -5,6 +5,7 @@
 //   apps/mailer-extension/public/icon.svg and icon.png (128 px)  - LeadsGhr Mailer toolbar and popup icon
 //   apps/scraper-extension/public/icon.svg and icon.png (128 px) - LeadsGhr Scraper toolbar and popup icon (robot head)
 //   apps/extension/public/icon.svg and icon.png (128 px)         - LeadsGhr Tracker toolbar and popup icon
+//   apps/zillow-extension/public/icon.svg and icon.png (128 px)  - LeadsGhr Zillow toolbar and popup icon (house)
 //   apps/mailer-extension/email-assets/leadsghr-mailer-logo.png - image used in outgoing emails (upload it to the
 //     Supabase `assets` bucket under email-assets/ yourself; uploading is a live service change)
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -61,3 +62,12 @@ mkdirSync('apps/scraper-extension/public', { recursive: true })
 writeFileSync('apps/scraper-extension/public/icon.svg', scraper)
 writeFileSync('apps/scraper-extension/public/icon.png', png(scraper, 128))
 console.log('Extension icons regenerated.')
+// LeadsGhr Zillow: like the Tracker and Scraper, a charcoal tile; on it a white house outline with a green door.
+const zillow = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 1024 1024" role="img" aria-label="LeadsGhr Zillow logo">
+  <rect x="96" y="96" width="832" height="832" rx="190" fill="${t.get('brand-ink')}"/>
+  <path d="M262 478 L512 270 L762 478 V742 H262 Z" fill="none" stroke="${t.get('on-primary')}" stroke-width="72" stroke-linejoin="round"/>
+  <rect x="452" y="560" width="120" height="182" rx="18" fill="${t.get('brand-primary')}"/>
+</svg>
+`
+writeFileSync('apps/zillow-extension/public/icon.svg', zillow)
+writeFileSync('apps/zillow-extension/public/icon.png', png(zillow, 128))

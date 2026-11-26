@@ -83,3 +83,37 @@ test('Zillow results pages are classified', async () => {
   assert.equal(classifyZillowResultsPage('324 agents found', 15), 'agents')
   assert.equal(classifyZillowResultsPage('', 0), 'unknown')
 })
+
+test('Zillow extension jobs are read leniently and validated', async () => {
+  const { readZillowJobs, zillowExtResultSchema, ZILLOW_EXT_FORMAT_VERSION } = await import('../src/zillow')
+  const job = {
+    version: ZILLOW_EXT_FORMAT_VERSION,
+    id: '0b6f8a5e-3c1a-4a59-9a77-1f6b1c2d3e4f',
+    runId: '1c7f9b6f-4d2b-4b6a-8b88-2a7c2d3e4f50',
+    createdAt: '2026-11-26T12:00:00.000Z',
+    title: 'Alabama · 1 location',
+    locations: [
+      { index: 0, key: 'AL|place|Abbeville city', label: 'Abbeville, AL', url: 'https://www.zillow.com/professionals/real-estate-agent-reviews/abbeville-al/' },
+    ],
+    pacing: { pagePauseSec: 20, locationPauseSec: 30 },
+  }
+  assert.equal(readZillowJobs({ jobs: [job, { broken: true }] }).length, 1)
+  assert.equal(readZillowJobs(null).length, 0)
+  // Only Zillow agent directory addresses are accepted.
+  assert.equal(readZillowJobs({ jobs: [{ ...job, locations: [{ ...job.locations[0], url: 'https://example.com/' }] }] }).length, 0)
+  const result = zillowExtResultSchema.safeParse({
+    version: ZILLOW_EXT_FORMAT_VERSION,
+    jobId: job.id,
+    index: 0,
+    key: 'AL|place|Abbeville city',
+    outcome: 'agents',
+    found: '324 agents found',
+    pages: 1,
+    complete: false,
+    updatedAt: '2026-11-26T12:01:00.000Z',
+    cards: [
+      { profileUrl: 'https://www.zillow.com/profile/ajohns61', name: 'Andy Johns', brokerage: 'Lan Darty', team: false, rating: 5, reviews: 33, priceRange: '$12K - $605K', salesLast12Months: 25, salesInLocation: 54 },
+    ],
+  })
+  assert.equal(result.success, true)
+})

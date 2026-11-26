@@ -1,53 +1,49 @@
-import { BrowserWindow, app, ipcMain } from 'electron'
-import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { BrowserWindow, ipcMain } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { existsSync, watch, type FSWatcher } from 'node:fs'
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import robotsParser from 'robots-parser'
 import {
-  classifyZillowResultsPage,
-  parseZillowAgentCard,
+  readZillowJobs,
+  ZILLOW_EXT_FORMAT_VERSION,
+  ZILLOW_JOBS_FILE,
+  ZILLOW_MAX_JOBS,
   zillowAgentDirectoryUrl,
+  zillowExtProgressSchema,
+  zillowExtResultSchema,
   zillowLocationLabel,
-  zillowPauseMs,
+  zillowProgressFile,
   zillowScrapeStartSchema,
-  ZILLOW_TIMING_LIMITS,
   type DesktopPreferences,
-  type ZillowAgentCard,
+  type ZillowExtProgress,
+  type ZillowJob,
+  type ZillowJobList,
   type ZillowScrapeProgress,
 } from '@leadsghr/schemas'
 import { desktopHttp } from './adapters'
-import { Cdp, chromePath, wait } from './maps-scan'
+import { leadsGhrExtensionsDirectory } from './paths'
 import type { createZillowCoverageStore } from './zillow-coverage'
 
 /*
- * Zillow Scraper (sidebar). Start opens its own Chrome, like the Google Maps search does: a fresh, signed-out Chrome
- * profile in a temporary folder, visible or running in the background as chosen in Preferences → Zillow
- * (zillowShowChrome). It then goes through the coverage run's pending locations one at a time:
- *   1. opens the location's public agent page by address (…/real-estate-agent-reviews/abbeville-al/ or …/35116/);
- *   2. "Sorry, we couldn't find anyone" → the location is checked with no agents, and it moves on;
- *   3. otherwise reads the agent cards on every results page (scrolling down each page until Zillow's page numbers
- *      are in view, then, after the pause from Preferences, opening the next page by its address, ?page=N, until
- *      Zillow's Next page button is disabled): name, brokerage, team, rating, reviews, price range, sales.
- *      Each page's agents are saved at once (each agent once, by profile link, with the location it was seen in).
- * Pages are opened with a polite pause between them, robots.txt is checked first, and the run stops at Zillow's
- * check page (press & hold, captcha) without trying to get past it, leaving the rest pending. Nothing is filled in or
- * submitted. One Chrome at a time; stopping (or quitting LeadsGhr) closes it and removes its temporary profile.
+ * The desktop side of Zillow Scraper. The browsing happens in the LeadsGhr Zillow Chrome extension
+ * (apps/zillow-extension), in the user's own Chrome profile: Zillow lets that through page after page, while a
+ * Chrome controlled from this app was shown Zillow's Press & Hold page on page 2 (tested 2026-11-26).
+ *
+ * Start: the chosen locations are saved as a coverage run, and a job with each pending location's agent-directory
+ * address is added to jobs.json in the extension's data folder (C:\LeadsGhr\extensions\leadsghr-zillow\data). The
+ * user starts it in the extension. Sync: the folder is watched; each results/<jobId>/<n>.json the extension saves is
+ * imported (agents saved once by profile link, with the location; the location marked completed or inaccessible),
+ * and progress/<jobId>.json becomes the page's progress. Nothing is sent anywhere else.
  */
 
 export const ZILLOW_URL = 'https://www.zillow.com/'
 const AGENT = 'LeadsGhr/0.1 (public-data crawler)'
-/** How long a page may take to show agents or the no-results message. */
-const PAGE_TIMEOUT_MS = 25000
-/** After opening a page, wait this long before reading it, then read it once (checking again every few seconds only
- *  if it has not finished loading). */
-const PAGE_SETTLE_MS = 8000
-const PAGE_RECHECK_MS = 3000
-/** Zillow lists 15 agents per results page; a safety limit on pages read per location. */
-const AGENTS_PER_PAGE = 15
-const MAX_RESULTS_PAGES = 100
+const BACKGROUND_SYNC_MS = 20_000
 
 type CoverageStore = ReturnType<typeof createZillowCoverageStore>
 
+/** open/visible/startedAt keep the page's shape; the browsing happens in the extension, not in a Chrome of this app. */
 export type ZillowStatus = {
   open: boolean
   visible: boolean
@@ -55,99 +51,37 @@ export type ZillowStatus = {
   progress: ZillowScrapeProgress | null
 }
 
-let running: { child: ChildProcess; profile: string; visible: boolean; startedAt: string; stop: AbortController } | null =
-  null
-let progress: ZillowScrapeProgress | null = null
-/** Set when the user selects Stop, so the run reports Stopped rather than an error. */
-let stopRequested = false
+const zillowFolder = () => join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow')
+const dataFolder = () => join(zillowFolder(), 'data')
 
-const status = (): ZillowStatus => ({
-  open: Boolean(running),
-  visible: running?.visible ?? false,
-  startedAt: running?.startedAt ?? null,
-  progress,
-})
+let progress: ZillowScrapeProgress | null = null
+const status = (): ZillowStatus => ({ open: false, visible: false, startedAt: null, progress })
 
 function broadcast() {
   for (const window of BrowserWindow.getAllWindows())
     if (!window.isDestroyed()) window.webContents.send('leadsghr:zillow:status', status())
 }
 
-/** Opens Chrome with a local control connection and returns the connection to its page. */
-async function launch(showChrome: boolean): Promise<{ cdp: Cdp; signal: AbortSignal }> {
-  if (running) throw new Error('Zillow is already running. Select Stop first.')
-  const profile = await mkdtemp(join(app.getPath('temp'), 'leadsghr-zillow-'))
-  const child = spawn(
-    chromePath(),
-    [
-      ...(showChrome ? ['--new-window', '--start-maximized'] : ['--headless=new', '--disable-gpu']),
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--remote-debugging-address=127.0.0.1',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      // A blank tab: the run then goes straight to each location's agent page (not the home page first).
-      'about:blank',
-    ],
-    { windowsHide: !showChrome, stdio: 'ignore' },
-  )
-  await new Promise<void>((resolve, reject) => {
-    child.once('spawn', resolve)
-    child.once('error', reject)
-  })
-  const stop = new AbortController()
-  running = { child, profile, visible: showChrome, startedAt: new Date().toISOString(), stop }
-  child.once('exit', () => {
-    stop.abort()
-    if (running?.child === child) running = null
-    void rm(profile, { recursive: true, force: true }).catch(() => undefined)
-    broadcast()
-  })
-  broadcast()
-
-  let port = 0
-  for (let i = 0; i < 60 && !port; i++) {
-    try {
-      port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/)[0])
-    } catch {
-      /* Chrome is starting. */
-    }
-    if (!port) await wait(250, stop.signal)
+async function readJson(path: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return null
   }
-  if (!port) throw new Error('Chrome did not start its local browser connection')
-  for (let attempt = 0; attempt < 25; attempt++) {
-    try {
-      const pages = (await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json())) as {
-        type: string
-        webSocketDebuggerUrl: string
-      }[]
-      const page = pages.find((item) => item.type === 'page')
-      if (!page) throw new Error('Chrome page not ready')
-      const socket = new WebSocket(page.webSocketDebuggerUrl)
-      await new Promise<void>((resolve, reject) => {
-        socket.addEventListener('open', () => resolve(), { once: true })
-        socket.addEventListener('error', () => reject(new Error('Could not connect to Chrome')), { once: true })
-      })
-      const cdp = new Cdp(socket)
-      if (showChrome) await cdp.call('Page.bringToFront')
-      return { cdp, signal: stop.signal }
-    } catch {
-      await wait(400, stop.signal)
-    }
-  }
-  throw new Error('Chrome did not open a controllable page')
 }
 
-function close(byUser = false): ZillowStatus {
-  if (byUser) stopRequested = true
-  running?.stop.abort()
-  running?.child.kill()
-  return status()
+/** Write then rename, so the extension never reads a half-written file. */
+async function writeJson(name: string, value: unknown) {
+  const temporary = join(dataFolder(), `${name}.tmp`)
+  await writeFile(temporary, JSON.stringify(value, null, 2), 'utf8')
+  await rename(temporary, join(dataFolder(), name))
 }
+
+const savedJobs = async (): Promise<ZillowJob[]> => readZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)))
 
 /**
- * Zillow's robots.txt, read once and reused for a day (it changes rarely), so starting a run does not wait for it.
- * Every location page is still checked against these rules before it is opened (in memory, no request).
+ * Zillow's robots.txt, read once and reused for a day (it changes rarely). Each location's address is checked against
+ * it before it is added to a job.
  */
 const ROBOTS_MAX_AGE_MS = 24 * 60 * 60 * 1000
 let robotsCache: { at: number; rules: ReturnType<typeof robotsParser> } | null = null
@@ -156,253 +90,181 @@ async function robotsRules() {
   const robotsUrl = `${ZILLOW_URL}robots.txt`
   const robots = await desktopHttp.get(robotsUrl, { maxBytes: 500_000, timeoutMs: 15000 })
   if (robots.status !== 200) {
-    // Keep using the last rules read if Zillow does not answer now.
     if (robotsCache) return robotsCache.rules
-    throw new Error('Zillow robots.txt is unavailable; the run was not started.')
+    throw new Error('Zillow robots.txt is unavailable; the job was not sent.')
   }
   robotsCache = { at: Date.now(), rules: robotsParser(robotsUrl, robots.body) }
   return robotsCache.rules
 }
 
-type PageRead ={ text: string; found: string; cards: { href: string; text: string }[] }
-
-const READ_PAGE = `(() => ({
-  text: document.body ? document.body.innerText.slice(0, 20000) : '',
-  found: ((document.body && document.body.innerText.match(/[\\d,]+ agents? found/i)) || [''])[0],
-  cards: [...document.querySelectorAll('a[href*="/profile/"]')].map((a) => ({ href: a.href, text: a.innerText })),
-}))()`
-
-const PAGER = `document.querySelector('nav[aria-label="Agent pages"]')`
-
-/**
- * Scrolls down the results list in steps, the way a person reads it, and stops as soon as Zillow's page numbers
- * (the "Agent pages" pager under the list) are in view, not at the end of the page. Without a pager (one page of
- * results) it stops when the last agent card is in view.
- */
-async function scrollToPager(cdp: Cdp, signal: AbortSignal) {
-  for (let step = 0; step < 20; step++) {
-    const reached = await cdp
-      .evaluate<boolean>(
-        `(() => {
-          const target = ${PAGER} || [...document.querySelectorAll('a[href*="/profile/"]')].pop();
-          if (!target) return true;
-          const top = target.getBoundingClientRect().top;
-          if (top < window.innerHeight * 0.85) return true;
-          window.scrollBy(0, Math.min(Math.round(window.innerHeight * 0.6), Math.round(top - window.innerHeight * 0.6)));
-          return window.innerHeight + window.scrollY >= document.body.scrollHeight - 4;
-        })()`,
-      )
-      .catch(() => true)
-    await wait(600, signal)
-    if (reached) break
-  }
+/** "AL, GA · 12 locations" from the locations' states. */
+function jobTitle(states: string[], count: number) {
+  const unique = [...new Set(states)]
+  const shown = unique.length > 3 ? `${unique.slice(0, 3).join(', ')} +${unique.length - 3}` : unique.join(', ')
+  return `${shown} · ${count.toLocaleString()} ${count === 1 ? 'location' : 'locations'}`
 }
 
-/** Whether the results page has a next page: Zillow's Next page button is there and not disabled. */
-const HAS_NEXT_PAGE = `(() => { const next = document.querySelector('nav[aria-label="Agent pages"] button[title="Next page"]'); return Boolean(next && !next.disabled) })()`
-
-/** The address of one results page of a location: page 1 is the location's address, later pages add ?page=N. */
-const resultsPageUrl = (locationUrl: string, page: number) => (page === 1 ? locationUrl : `${locationUrl}?page=${page}`)
-
-/**
- * Opens a later results page by its address (…/abbeville-al/?page=2), not with Zillow's Next page button. Returns the
- * page once its cards differ from the previous page's, or the check page.
- */
-async function openResultsPage(cdp: Cdp, url: string, previousFirst: string, signal: AbortSignal) {
-  await cdp.call('Page.navigate', { url })
-  const started = Date.now()
-  await wait(PAGE_SETTLE_MS, signal)
-  while (Date.now() - started < PAGE_TIMEOUT_MS) {
-    const page = await cdp.evaluate<PageRead>(READ_PAGE).catch(() => null)
-    if (page) {
-      const kind = classifyZillowResultsPage(page.text, page.cards.length)
-      if (kind === 'check') return { kind, page }
-      if (kind === 'agents' && page.cards[0]?.href !== previousFirst) return { kind, page }
-    }
-    await wait(PAGE_RECHECK_MS, signal)
-  }
-  return { kind: 'unknown' as const, page: null }
-}
-
-/** Waits for a location page to show agents, the no-results message, or Zillow's check page. */
-async function readLocationPage(cdp: Cdp, url: string, signal: AbortSignal) {
-  await cdp.call('Page.navigate', { url })
-  const started = Date.now()
-  let last: PageRead = { text: '', found: '', cards: [] }
-  await wait(PAGE_SETTLE_MS, signal)
-  while (Date.now() - started < PAGE_TIMEOUT_MS) {
-    try {
-      last = await cdp.evaluate<PageRead>(READ_PAGE)
-    } catch {
-      /* The page is still loading. */
-    }
-    const kind = classifyZillowResultsPage(last.text, last.cards.length)
-    if (kind !== 'unknown') return { kind, page: last }
-    await wait(PAGE_RECHECK_MS, signal)
-  }
-  return { kind: 'unknown' as const, page: last }
-}
-
-type ZillowTiming = { pagePauseSec: number; locationPauseSec: number }
-
-async function scrape(store: CoverageStore, runId: string, showChrome: boolean, timing: ZillowTiming) {
-  stopRequested = false
-  const locations = store.pending(runId)
-  const summary = store.summary(runId)
-  progress = {
-    runId,
-    state: 'running',
-    total: summary?.total ?? locations.length,
-    checked: (summary?.completed ?? 0) + (summary?.inaccessible ?? 0),
-    withAgents: 0,
-    noAgents: 0,
-    inaccessible: summary?.inaccessible ?? 0,
-    cardsRead: 0,
-    agents: store.agentCount(runId),
-    current: '',
-    message: 'Opening Zillow…',
-  }
-  broadcast()
-  const update = (next: Partial<ZillowScrapeProgress>) => {
-    progress = { ...progress!, ...next }
-    broadcast()
-  }
-
-  let connection: Awaited<ReturnType<typeof launch>> | null = null
-  try {
-    const rules = await robotsRules()
-
-    connection = await launch(showChrome)
-    const { cdp, signal } = connection
-
-    for (const [index, location] of locations.entries()) {
-      const label = zillowLocationLabel(location)
-      const url = zillowAgentDirectoryUrl(location)
-      update({ current: label })
-      if (!rules.isAllowed(url, AGENT)) {
-        store.mark(runId, location.key, 'inaccessible', 'Zillow robots.txt disallows this page')
-        update({ checked: progress!.checked + 1, inaccessible: progress!.inaccessible + 1 })
-        continue
-      }
-      if (index > 0) {
-        update({ message: `Waiting about ${timing.locationPauseSec} seconds before ${label}…` })
-        await wait(zillowPauseMs(timing.locationPauseSec, ZILLOW_TIMING_LIMITS.locationPauseSec[0]), signal)
-      }
-      update({ message: `Checking ${label}…` })
-      const { kind, page } = await readLocationPage(cdp, url, signal)
-      if (kind === 'check') {
-        update({
-          state: 'blocked',
-          message: `Zillow showed a check page at ${label}. The run stopped there; ${(progress!.total - progress!.checked).toLocaleString()} locations are still pending.`,
-        })
-        return
-      }
-      if (kind === 'none') {
-        store.mark(runId, location.key, 'completed', 'No agents listed')
-        update({ checked: progress!.checked + 1, noAgents: progress!.noAgents + 1 })
-        continue
-      }
-      if (kind === 'unknown') {
-        store.mark(runId, location.key, 'inaccessible', 'The page showed neither agents nor a no-results message')
-        update({ checked: progress!.checked + 1, inaccessible: progress!.inaccessible + 1 })
-        continue
-      }
-      // Read every results page: scroll down the list, save its agents, then Next page until the last one.
-      const found = Number(page.found.replace(/[^\d]/g, '')) || 0
-      const pages = Math.min(MAX_RESULTS_PAGES, Math.max(1, Math.ceil(found / AGENTS_PER_PAGE)))
-      const seen = new Set<string>()
-      let current: PageRead = page
-      let pageNumber = 1
-      let blocked = false
-      let incomplete = ''
-      for (;;) {
-        update({ current: label, message: `Reading ${label}, results page ${pageNumber} of ${pages}…` })
-        await scrollToPager(cdp, signal)
-        const cards = new Map<string, ZillowAgentCard>()
-        for (const item of current.cards) {
-          const card = parseZillowAgentCard(item.text, item.href)
-          if (card && !seen.has(card.profileUrl) && !cards.has(card.profileUrl)) cards.set(card.profileUrl, card)
-        }
-        for (const key of cards.keys()) seen.add(key)
-        store.saveCards(runId, location.key, [...cards.values()])
-        update({ cardsRead: progress!.cardsRead + cards.size, agents: store.agentCount(runId) })
-        if (pageNumber >= MAX_RESULTS_PAGES) {
-          incomplete = `stopped at the ${MAX_RESULTS_PAGES}-page limit`
-          break
-        }
-        // Last page: Zillow's Next page button is disabled, or there is no pager.
-        const hasNext = await cdp.evaluate<boolean>(HAS_NEXT_PAGE).catch(() => false)
-        if (!hasNext) break
-        update({ message: `Read ${label} results page ${pageNumber} of ${pages}; waiting about ${timing.pagePauseSec} seconds before the next page…` })
-        await wait(zillowPauseMs(timing.pagePauseSec, ZILLOW_TIMING_LIMITS.pagePauseSec[0]), signal)
-        const next = await openResultsPage(cdp, resultsPageUrl(url, pageNumber + 1), current.cards[0]?.href ?? '', signal)
-        if (next.kind === 'check') {
-          blocked = true
-          break
-        }
-        if (next.kind === 'unknown' || !next.page) {
-          incomplete = `results page ${pageNumber + 1} did not load`
-          break
-        }
-        current = next.page
-        pageNumber++
-      }
-      if (blocked) {
-        update({
-          state: 'blocked',
-          message: `Zillow showed a check page at ${label} (results page ${pageNumber + 1}). The run stopped there; the agents read so far are saved, and ${(progress!.total - progress!.checked).toLocaleString()} locations are still pending.`,
-        })
-        return
-      }
-      store.mark(
-        runId,
-        location.key,
-        'completed',
-        `${page.found || 'Agents found'}; ${seen.size} agents read from ${pageNumber} results ${pageNumber === 1 ? 'page' : 'pages'}${incomplete ? ` (${incomplete})` : ''}`,
-      )
-      update({ checked: progress!.checked + 1, withAgents: progress!.withAgents + 1 })
-    }
-    update({ state: 'done', current: '', message: 'Every selected location was checked.' })
-    close()
-  } catch (error) {
-    const stopped = stopRequested
-    update({
-      state: stopped ? 'stopped' : 'failed',
-      current: '',
-      message: stopped ? 'Stopped. The locations not checked yet stay pending.' : String(error).replace(/^Error:\s*/, ''),
-    })
-    if (!stopped) close()
-  } finally {
-    connection?.cdp.close()
-  }
+const STATE_MAP: Record<ZillowExtProgress['state'], ZillowScrapeProgress['state']> = {
+  running: 'running',
+  waiting: 'running',
+  paused: 'stopped',
+  stopped: 'stopped',
+  blocked: 'blocked',
+  finished: 'done',
 }
 
 export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferences>, store: CoverageStore) {
   const owner = (event: Electron.IpcMainInvokeEvent) => {
     if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
   }
+  /** Result files already imported (path → updatedAt), so a file is imported again only when it changed. */
+  const imported = new Map<string, string>()
+
+  /** Imports a job's results and returns its progress for the page. */
+  async function sync(job: ZillowJob): Promise<ZillowScrapeProgress | null> {
+    if (!store.summary(job.runId)) return null
+    const keys = new Set(job.locations.map((location) => location.key))
+    const folder = join(dataFolder(), 'results', job.id)
+    const files = existsSync(folder) ? (await readdir(folder)).filter((name) => name.endsWith('.json')).sort() : []
+    let withAgents = 0
+    let noAgents = 0
+    let cardsRead = 0
+    for (const name of files) {
+      const path = join(folder, name)
+      const parsed = zillowExtResultSchema.safeParse(await readJson(path))
+      // Only a location of this job's run is accepted.
+      if (!parsed.success || parsed.data.jobId !== job.id || !keys.has(parsed.data.key)) continue
+      const result = parsed.data
+      cardsRead += result.cards.length
+      if (result.complete && result.outcome === 'agents') withAgents++
+      if (result.complete && result.outcome === 'none') noAgents++
+      if (imported.get(path) === result.updatedAt) continue
+      if (result.cards.length) store.saveCards(job.runId, result.key, result.cards)
+      if (result.complete) {
+        if (result.outcome === 'agents')
+          store.mark(
+            job.runId,
+            result.key,
+            'completed',
+            `${result.found || 'Agents found'}; ${result.cards.length} agents read from ${result.pages} results ${result.pages === 1 ? 'page' : 'pages'}`,
+          )
+        else if (result.outcome === 'none') store.mark(job.runId, result.key, 'completed', 'No agents listed')
+        else store.mark(job.runId, result.key, 'inaccessible', 'The page showed neither agents nor a no-results message')
+      }
+      imported.set(path, result.updatedAt)
+    }
+    const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
+    const after = store.summary(job.runId)!
+    const current = ext.success ? job.locations.find((location) => location.index === ext.data.current) : undefined
+    return {
+      runId: job.runId,
+      state: ext.success ? STATE_MAP[ext.data.state] : 'waiting',
+      total: after.total,
+      checked: after.completed + after.inaccessible,
+      withAgents,
+      noAgents,
+      inaccessible: after.inaccessible,
+      cardsRead,
+      agents: store.agentCount(job.runId),
+      current: ext.success && ext.data.state !== 'finished' ? (current?.label ?? '') : '',
+      message: ext.success ? ext.data.message : 'Sent to LeadsGhr Zillow. In Chrome, open LeadsGhr Zillow and select Start.',
+    }
+  }
+
+  /** Syncs the newest job (the one the page shows) and tells the page. */
+  let syncing: Promise<void> | null = null
+  const syncLatest = () => {
+    syncing ??= (async () => {
+      const [latest] = await savedJobs()
+      if (!latest) return
+      const next = await sync(latest).catch(() => null)
+      if (next) {
+        progress = next
+        broadcast()
+      }
+    })().finally(() => {
+      syncing = null
+    })
+    return syncing
+  }
+
   ipcMain.handle('leadsghr:zillow:launch', async (event, input: unknown) => {
     owner(event)
     const { runId } = zillowScrapeStartSchema.parse(input)
-    if (running) throw new Error('Zillow is already running. Select Stop first.')
+    if (!existsSync(zillowFolder()))
+      throw new Error(
+        'LeadsGhr Zillow is not installed yet. Build it with "pnpm build:zillow-extension", then in Chrome choose Load unpacked and select C:\\LeadsGhr\\extensions\\leadsghr-zillow.',
+      )
     if (!store.summary(runId)) throw new Error('That coverage run was not found.')
+    const rules = await robotsRules()
+    const locations: ZillowJob['locations'] = []
+    for (const location of store.pending(runId)) {
+      const url = zillowAgentDirectoryUrl(location)
+      if (!rules.isAllowed(url, AGENT)) {
+        store.mark(runId, location.key, 'inaccessible', 'Zillow robots.txt disallows this page')
+        continue
+      }
+      locations.push({ index: locations.length, key: location.key, label: zillowLocationLabel(location), url })
+    }
+    if (!locations.length) throw new Error('None of the chosen locations can be opened on Zillow.')
     const preferences = await readPreferences()
-    void scrape(store, runId, preferences.zillowShowChrome, {
-      pagePauseSec: preferences.zillowPagePauseSec,
-      locationPauseSec: preferences.zillowLocationPauseSec,
-    })
+    const job: ZillowJob = {
+      version: ZILLOW_EXT_FORMAT_VERSION,
+      id: randomUUID(),
+      runId,
+      createdAt: new Date().toISOString(),
+      title: jobTitle(
+        locations.map((location) => location.key.split('|')[0]!),
+        locations.length,
+      ),
+      locations,
+      // The pauses chosen in Preferences → Zillow → Zillow timing, kept with the job.
+      pacing: { pagePauseSec: preferences.zillowPagePauseSec, locationPauseSec: preferences.zillowLocationPauseSec },
+    }
+    await mkdir(dataFolder(), { recursive: true })
+    const list: ZillowJobList = {
+      version: ZILLOW_EXT_FORMAT_VERSION,
+      jobs: [job, ...(await savedJobs())].slice(0, ZILLOW_MAX_JOBS),
+    }
+    await writeJson(ZILLOW_JOBS_FILE, list)
+    startWatching()
+    await syncLatest()
     return status()
   })
+  // Kept for older pages: there is no Chrome of this app to close; the extension's Stop ends a run.
   ipcMain.handle('leadsghr:zillow:close', (event) => {
     owner(event)
-    return close(true)
-  })
-  ipcMain.handle('leadsghr:zillow:status', (event) => {
-    owner(event)
     return status()
   })
-  // Do not leave a Zillow Chrome (or its temporary profile) behind when LeadsGhr quits.
-  app.on('before-quit', () => {
-    running?.child.kill()
+  ipcMain.handle('leadsghr:zillow:status', async (event) => {
+    owner(event)
+    if (!progress) await syncLatest()
+    return status()
   })
+
+  // Instant import: the data folder is watched, so what the extension saves is imported within a moment.
+  let watcher: FSWatcher | undefined
+  let flushTimer: ReturnType<typeof setTimeout> | undefined
+  function startWatching() {
+    if (watcher || !existsSync(dataFolder())) return
+    try {
+      watcher = watch(dataFolder(), { recursive: true }, (_event, file) => {
+        if (!/^(?:results|progress)[\\/]/i.test(String(file ?? ''))) return
+        clearTimeout(flushTimer)
+        flushTimer = setTimeout(() => void syncLatest(), 300)
+      })
+      watcher.on('error', () => {
+        watcher?.close()
+        watcher = undefined
+      })
+    } catch {
+      watcher = undefined
+    }
+  }
+  startWatching()
+  // Fallback: sync every 20 seconds (and keep trying to watch a folder created later).
+  setInterval(() => {
+    startWatching()
+    if (existsSync(dataFolder())) void syncLatest()
+  }, BACKGROUND_SYNC_MS)
 }

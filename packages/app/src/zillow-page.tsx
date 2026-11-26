@@ -4,6 +4,7 @@ import type { DesktopPreferences, ZillowCoverageSummary, ZillowScrapeProgress } 
 import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
 import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
 import { ZillowResultsView } from './zillow-results-view'
+import { ExtensionInstallSteps } from './extension-install-steps'
 
 export type ZillowView = 'overview' | 'setup' | 'results'
 
@@ -81,6 +82,7 @@ function BrowserPreview() {
 }
 
 const STATE_LABELS: Record<ZillowScrapeProgress['state'], string> = {
+  waiting: 'Waiting for LeadsGhr Zillow',
   running: 'Scraping',
   done: 'Finished',
   stopped: 'Stopped',
@@ -208,7 +210,6 @@ export function ZillowPage({
     }
   })
 
-  const shown = preferences.zillowShowChrome
   const resultsRunId = status.progress?.runId ?? summary?.runId ?? null
   if (view === 'results' && resultsRunId)
     return <ZillowResultsView runId={resultsRunId} progress={status.progress ?? null} onBack={() => show('overview')} />
@@ -223,12 +224,10 @@ export function ZillowPage({
             {message}
           </p>
         ) : null}
-        {status.open && (
-          <p className="la-mailer-status" role="status">
-            {status.visible ? 'Zillow is open in a separate Chrome window.' : 'Zillow is running in Chrome in the background.'}{' '}
-            Select Stop in the header to close it.
-          </p>
-        )}
+        <p className="la-mailer-status">
+          Start sends the chosen locations to LeadsGhr Zillow, the Chrome extension, as a job. Start it there; the agents
+          appear in the results here as each page is read.
+        </p>
         {inventory ? (
           <ZillowCoveragePicker inventory={inventory} selected={selected} onSelected={setSelected} />
         ) : (
@@ -258,26 +257,19 @@ export function ZillowPage({
         <BentoTile
           tone="brand"
           className="la-zillow-hero"
-          title={status.open ? 'Zillow is open' : 'Zillow in its own Chrome'}
+          title="Zillow, from your own Chrome"
           art={<BrowserPreview />}
         >
-          {status.open
-            ? status.visible
-              ? 'Zillow is open in a separate Chrome window. Select Stop in the header to close it.'
-              : 'Zillow is running in Chrome in the background. Select Stop in the header to stop it.'
-            : "Select Start scraping to choose states and locations. Start then opens each location's Zillow agent page in a fresh Chrome that is not signed in, one at a time, and reads the agents listed."}
+          Select Start scraping to choose states and locations. Start sends them to LeadsGhr Zillow, which opens each
+          location's agent list in your Chrome, pages through it, and saves the agents here.
         </BentoTile>
         <BentoTile
-          title={shown ? 'Chrome window is shown' : 'Chrome runs in the background'}
-          art={
-            <div className="la-zillow-setting">
-              <span className={shown ? 'is-on' : ''}>Show Chrome while using Zillow</span>
-              <b>{shown ? 'On' : 'Off'}</b>
-            </div>
-          }
+          className="la-ext-install"
+          title="Install LeadsGhr Zillow"
+          art={<ExtensionInstallSteps lastStep="Choose its data folder on its page" />}
         >
-          Change it in Settings → Preferences → Zillow. The setting is used the next time you launch
-          Zillow.
+          Build it with pnpm build:zillow-extension, then load C:\LeadsGhr\extensions\leadsghr-zillow in a Chrome
+          profile kept for this. To update, build again and press Reload in chrome://extensions.
         </BentoTile>
       </BentoGrid>
     </section>

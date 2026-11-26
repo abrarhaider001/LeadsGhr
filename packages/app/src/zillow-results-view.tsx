@@ -14,6 +14,7 @@ type ResultsBridge = {
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ResultsBridge> }).leadsGhrDesktop
 
 const STATE_TEXT: Record<ZillowScrapeProgress['state'], string> = {
+  waiting: 'Waiting for LeadsGhr Zillow',
   running: 'Scraping',
   done: 'Scraper finished',
   stopped: 'Scraper stopped',

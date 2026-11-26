@@ -98,7 +98,6 @@ export const PREFERENCE_SECTIONS: readonly {
     id: 'zillow',
     title: 'Zillow',
     settings: [
-      { key: 'zillowShowChrome', label: 'Show Chrome while using Zillow' },
       { key: 'zillowPagePauseSec', label: 'Pause between results pages' },
       { key: 'zillowLocationPauseSec', label: 'Pause between locations' },
     ],

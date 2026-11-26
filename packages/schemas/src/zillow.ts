@@ -202,7 +202,8 @@ export function classifyZillowResultsPage(text: string, cards: number): ZillowRe
 /** Progress of the running Zillow Scraper, sent to the page while it runs. */
 export type ZillowScrapeProgress = {
   runId: string
-  state: 'running' | 'done' | 'stopped' | 'blocked' | 'failed'
+  /** waiting: sent to LeadsGhr Zillow, not started there yet. */
+  state: 'waiting' | 'running' | 'done' | 'stopped' | 'blocked' | 'failed'
   total: number
   checked: number
   withAgents: number
@@ -230,3 +231,105 @@ export const zillowLocationLabel = (location: Pick<ZillowLocation, 'state' | 'ki
 
 /** Starting the scraper for a coverage run. */
 export const zillowScrapeStartSchema = z.object({ runId: z.string().uuid() })
+
+/*
+ * LeadsGhr Zillow (apps/zillow-extension) and the desktop app exchange files in the extension's data folder,
+ * C:\LeadsGhr\extensions\leadsghr-zillow\data, like LeadsGhr Scraper:
+ *   jobs.json                      desktop  the saved jobs, newest first (each one a coverage run's locations)
+ *   progress/<jobId>.json          extension  where the job is and why it stopped
+ *   results/<jobId>/<index>.json   extension  one location: its outcome and the agent cards read, page by page
+ */
+export const ZILLOW_EXT_FORMAT_VERSION = 1
+export const ZILLOW_JOBS_FILE = 'jobs.json'
+export const ZILLOW_MAX_JOBS = 50
+export const zillowProgressFile = (jobId: string) => `progress/${jobId}.json`
+export const zillowResultFile = (index: number) => `${String(index).padStart(6, '0')}.json`
+
+const zillowTimingSchema = z.object({
+  pagePauseSec: z.number().min(ZILLOW_TIMING_LIMITS.pagePauseSec[0]).max(ZILLOW_TIMING_LIMITS.pagePauseSec[1]),
+  locationPauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.locationPauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.locationPauseSec[1]),
+})
+
+export const zillowJobSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  id: z.string().uuid(),
+  runId: z.string().uuid(),
+  createdAt: z.string(),
+  title: z.string().max(200),
+  locations: z
+    .array(
+      z.object({
+        index: z.number().int().min(0),
+        key: z.string().min(5).max(200),
+        label: z.string().max(200),
+        url: z.string().url().startsWith(ZILLOW_AGENT_DIRECTORY),
+      }),
+    )
+    .min(1)
+    .max(120_000),
+  pacing: zillowTimingSchema,
+})
+export type ZillowJob = z.infer<typeof zillowJobSchema>
+
+export const zillowJobListSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  jobs: z.array(zillowJobSchema).max(ZILLOW_MAX_JOBS),
+})
+export type ZillowJobList = z.infer<typeof zillowJobListSchema>
+
+/** The jobs in a jobs.json file (anything unreadable is left out). */
+export function readZillowJobs(value: unknown): ZillowJob[] {
+  const list = z.object({ jobs: z.array(z.unknown()) }).safeParse(value)
+  if (!list.success) return []
+  return list.data.jobs.flatMap((item) => {
+    const job = zillowJobSchema.safeParse(item)
+    return job.success ? [job.data] : []
+  })
+}
+
+export const ZILLOW_EXT_STATES = ['running', 'waiting', 'paused', 'stopped', 'blocked', 'finished'] as const
+export const zillowExtProgressSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  jobId: z.string().uuid(),
+  state: z.enum(ZILLOW_EXT_STATES),
+  /** Index of the location being read (or next), and how many locations the job has. */
+  current: z.number().int().min(0),
+  total: z.number().int().min(0),
+  message: z.string().max(500),
+  updatedAt: z.string(),
+})
+export type ZillowExtProgress = z.infer<typeof zillowExtProgressSchema>
+
+export const zillowAgentCardSchema = z.object({
+  profileUrl: z.string().url().startsWith('https://www.zillow.com/profile/'),
+  name: z.string().min(1).max(200),
+  brokerage: z.string().max(200),
+  team: z.boolean(),
+  rating: z.number().min(0).max(5).nullable(),
+  reviews: z.number().int().min(0),
+  priceRange: z.string().max(80),
+  salesLast12Months: z.number().int().min(0),
+  salesInLocation: z.number().int().min(0),
+})
+
+/**
+ * One location's result. outcome: agents (cards read), none ("Sorry, we couldn't find anyone"), blocked (Zillow's
+ * check page; the location stays pending), unknown (the page showed neither). complete: every results page was read
+ * (or the location had none).
+ */
+export const zillowExtResultSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  jobId: z.string().uuid(),
+  index: z.number().int().min(0),
+  key: z.string().min(5).max(200),
+  outcome: z.enum(['agents', 'none', 'blocked', 'unknown']),
+  found: z.string().max(80),
+  pages: z.number().int().min(0),
+  complete: z.boolean(),
+  updatedAt: z.string(),
+  cards: z.array(zillowAgentCardSchema).max(5000),
+})
+export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>

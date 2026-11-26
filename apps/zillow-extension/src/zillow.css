@@ -1,0 +1,160 @@
+/* LeadsGhr Zillow: toolbar popup and page. Only design tokens (packages/ui/src/tokens.css); light theme. */
+html,
+body {
+  margin: 0;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font-family: var(--ui-font-sans);
+  font-size: var(--ui-text-sm);
+}
+* {
+  box-sizing: border-box;
+}
+.zl-popup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  width: 340px;
+  padding: var(--ui-space-4);
+}
+.zl-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--ui-space-6) var(--ui-space-4);
+}
+.zl-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2-5);
+}
+.zl-head strong {
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+}
+.zl-head div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-0-5);
+}
+.zl-head small,
+.zl-card small,
+.zl-muted {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+}
+.zl-muted {
+  margin: 0;
+}
+.zl-link {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: var(--ui-color-primary);
+  font: inherit;
+  font-weight: var(--ui-weight-semibold);
+  cursor: pointer;
+}
+.zl-notice {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border: var(--ui-border-width) solid var(--ui-color-warning);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-warning-soft);
+  color: var(--ui-color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.zl-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1-5);
+  padding: var(--ui-space-3-5);
+  border: var(--ui-border-width) solid var(--ui-color-border-subtle);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface);
+}
+.zl-card > strong {
+  font-weight: var(--ui-weight-semibold);
+}
+.zl-bar {
+  height: var(--ui-space-1-5);
+  overflow: hidden;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+}
+.zl-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ui-color-primary);
+}
+.zl-status {
+  margin: 0;
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-color-surface-muted);
+  font-size: var(--ui-text-xs);
+}
+.zl-status.is-warning {
+  background: var(--ui-color-warning-soft);
+  color: var(--ui-color-text);
+}
+.zl-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+button {
+  min-height: var(--ui-control-height-sm);
+  padding: 0 var(--ui-space-3);
+  border: var(--ui-border-width) solid var(--ui-color-border-strong);
+  border-radius: var(--ui-button-radius);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font: inherit;
+  font-weight: var(--ui-weight-semibold);
+  cursor: pointer;
+}
+button.is-primary {
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary);
+  color: var(--ui-color-on-primary);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.zl-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.zl-table th,
+.zl-table td {
+  padding: var(--ui-space-2) var(--ui-space-2-5);
+  border-bottom: var(--ui-border-width) solid var(--ui-color-border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+.zl-table th {
+  background: var(--ui-color-primary-soft);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.zl-table td small {
+  display: block;
+  margin-top: var(--ui-space-0-5);
+}
+.zl-pill {
+  display: inline-block;
+  padding: var(--ui-space-0-5) var(--ui-space-2);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.zl-pill.is-warning {
+  background: var(--ui-color-warning-soft);
+  color: var(--ui-color-warning);
+}

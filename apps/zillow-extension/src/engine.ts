@@ -1,0 +1,247 @@
+import {
+  classifyZillowResultsPage,
+  parseZillowAgentCard,
+  ZILLOW_EXT_FORMAT_VERSION,
+  zillowPauseMs,
+  zillowProgressFile,
+  zillowResultFile,
+  ZILLOW_TIMING_LIMITS,
+  type ZillowAgentCard,
+  type ZillowExtProgress,
+  type ZillowExtResult,
+  type ZillowJob,
+} from '@leadsghr/schemas'
+import { writeDataFile } from './data-folder'
+import {
+  DONE_KEY,
+  finishedLocations,
+  JOB_PROGRESS_KEY,
+  PROGRESS_KEY,
+  readJobProgress,
+  type Counts,
+  type StoredProgress,
+} from './state'
+
+/*
+ * Runs one job, the way the test that Zillow let through worked (2026-11-26): one location at a time in a tab of this
+ * Chrome window, opened by its address. On each results page it waits for the page to settle, reads the agent cards
+ * once, scrolls down until Zillow's page numbers are in view, waits the job's pause, and opens the next page by its
+ * address (?page=N) until Zillow's Next page button is disabled. It saves results/<jobId>/<n>.json after every page.
+ * At Zillow's Press & Hold page it saves what it has and stops; it never tries to get past the check. Nothing is
+ * signed in to, filled in, or submitted.
+ */
+
+export type Control = { action: 'run' | 'stop' }
+export type EngineUpdate = { progress: ZillowExtProgress; counts: Counts; page: number; startedAt: number }
+
+const MAX_PAGES = 100
+const SETTLE_MS = 8000
+const RECHECK_MS = 3000
+const READ_ATTEMPTS = 4
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Waits up to `ms`, ending early when the user stops. */
+async function pause(ms: number, control: Control) {
+  const end = Date.now() + ms
+  while (Date.now() < end && control.action === 'run') await sleep(Math.min(500, end - Date.now()))
+}
+
+function waitForTab(tabId: number, timeoutMs = 30_000): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, timeoutMs)
+    function done() {
+      clearTimeout(timer)
+      chrome.tabs.onUpdated.removeListener(listener)
+      resolve()
+    }
+    function listener(id: number, info: chrome.tabs.TabChangeInfo) {
+      if (id === tabId && info.status === 'complete') done()
+    }
+    chrome.tabs.onUpdated.addListener(listener)
+  })
+}
+
+type PageRead = { text: string; found: string; cards: { href: string; text: string }[]; hasNext: boolean }
+
+/** Runs in the Zillow tab: the page text, the agent cards (profile links and their text), and whether there is a next page. */
+function readAgentsPage(): PageRead {
+  const body = document.body ? document.body.innerText : ''
+  const next = document.querySelector('nav[aria-label="Agent pages"] button[title="Next page"]') as HTMLButtonElement | null
+  return {
+    text: `${document.title}\n${body.slice(0, 20000)}`,
+    found: (body.match(/[\d,]+ agents? found/i) || [''])[0],
+    cards: [...document.querySelectorAll('a[href*="/profile/"]')].map((link) => ({
+      href: (link as HTMLAnchorElement).href,
+      text: (link as HTMLElement).innerText,
+    })),
+    hasNext: Boolean(next && !next.disabled),
+  }
+}
+
+/** Runs in the Zillow tab: scrolls down in steps until Zillow's page numbers are in view (or the end of the list). */
+async function scrollToPager(): Promise<boolean> {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+  for (let step = 0; step < 20; step++) {
+    const pager = document.querySelector('nav[aria-label="Agent pages"]')
+    if (pager && pager.getBoundingClientRect().top < window.innerHeight * 0.85) return true
+    window.scrollBy({ top: Math.round(window.innerHeight * 0.6), behavior: 'smooth' })
+    await wait(700)
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) return Boolean(pager)
+  }
+  return false
+}
+
+async function inject<T>(tabId: number, func: () => T | Promise<T>): Promise<T | undefined> {
+  const [injection] = await chrome.scripting.executeScript({ target: { tabId }, func })
+  return injection?.result as T | undefined
+}
+
+export async function runJob(job: ZillowJob, control: Control, onUpdate: (update: EngineUpdate) => void): Promise<ZillowExtProgress['state']> {
+  const done = await finishedLocations(job.id)
+  const earlier = await readJobProgress(job.id)
+  const counts: Counts = earlier?.counts ? { ...earlier.counts } : { agents: 0, locationsDone: 0, noAgents: 0 }
+  const startedAt = Date.now()
+  const ownTab = await chrome.tabs.getCurrent()
+  let tabId: number | undefined
+  let page = 0
+  let current = 0
+  let opened = 0
+
+  const report = async (state: ZillowExtProgress['state'], message: string) => {
+    const progress: ZillowExtProgress = {
+      version: ZILLOW_EXT_FORMAT_VERSION,
+      jobId: job.id,
+      state,
+      current,
+      total: job.locations.length,
+      message,
+      updatedAt: new Date().toISOString(),
+    }
+    onUpdate({ progress, counts, page, startedAt })
+    const stored: StoredProgress = { ...progress, counts, page, startedAt }
+    await chrome.storage.local.set({ [PROGRESS_KEY]: stored, [JOB_PROGRESS_KEY(job.id)]: stored })
+    await writeDataFile(zillowProgressFile(job.id), progress).catch(() => undefined)
+  }
+  const closeTab = async () => {
+    if (tabId !== undefined) await chrome.tabs.remove(tabId).catch(() => undefined)
+    tabId = undefined
+  }
+  const stopped = async () => {
+    await report('stopped', 'Stopped. Start again to continue from this location.')
+    return 'stopped' as const
+  }
+
+  try {
+    for (const location of job.locations) {
+      current = location.index
+      if (done.has(location.index)) continue
+      if (control.action !== 'run') return await stopped()
+      if (opened > 0) {
+        const wait = zillowPauseMs(job.pacing.locationPauseSec, ZILLOW_TIMING_LIMITS.locationPauseSec[0])
+        await report('waiting', `Waiting about ${Math.round(wait / 1000)} seconds before ${location.label}…`)
+        await pause(wait, control)
+        if (control.action !== 'run') return await stopped()
+      }
+      opened++
+      const result: ZillowExtResult = {
+        version: ZILLOW_EXT_FORMAT_VERSION,
+        jobId: job.id,
+        index: location.index,
+        key: location.key,
+        outcome: 'agents',
+        found: '',
+        pages: 0,
+        complete: false,
+        updatedAt: new Date().toISOString(),
+        cards: [],
+      }
+      const seen = new Set<string>()
+      const save = async (final = false) => {
+        result.updatedAt = new Date().toISOString()
+        try {
+          await writeDataFile(`results/${job.id}/${zillowResultFile(location.index)}`, result)
+        } catch (failure) {
+          if (final) throw failure
+        }
+      }
+
+      await closeTab()
+      const created = await chrome.tabs.create({ url: location.url, windowId: ownTab?.windowId, active: true })
+      tabId = created.id
+      if (tabId === undefined) throw new Error('Chrome did not open a tab for the location.')
+      for (page = 1; ; page++) {
+        await report('running', `Reading ${location.label}, page ${page}…`)
+        await waitForTab(tabId)
+        await pause(SETTLE_MS, control)
+        if (control.action !== 'run') return await stopped()
+        let read: PageRead | undefined
+        let kind: ReturnType<typeof classifyZillowResultsPage> = 'unknown'
+        for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+          read = await inject(tabId, readAgentsPage).catch(() => undefined)
+          kind = read ? classifyZillowResultsPage(read.text, read.cards.length) : 'unknown'
+          if (kind !== 'unknown') break
+          await pause(RECHECK_MS, control)
+        }
+        if (kind === 'check') {
+          result.outcome = 'blocked'
+          await save()
+          await report('blocked', `Zillow showed its Press & Hold check page at ${location.label}, page ${page}. Stopped there; start again later to continue.`)
+          return 'blocked'
+        }
+        if (kind === 'none' || kind === 'unknown' || !read) {
+          result.outcome = kind === 'none' ? 'none' : 'unknown'
+          result.complete = true
+          if (kind === 'none') counts.noAgents++
+          break
+        }
+        // Read this page's agents (each once, by profile link) and save at once.
+        const fresh: ZillowAgentCard[] = []
+        for (const item of read.cards) {
+          const card = parseZillowAgentCard(item.text, item.href)
+          if (card && !seen.has(card.profileUrl)) {
+            seen.add(card.profileUrl)
+            fresh.push(card)
+          }
+        }
+        result.cards.push(...fresh)
+        result.found = read.found || result.found
+        result.pages = page
+        counts.agents += fresh.length
+        await save()
+        await report('running', `Reading ${location.label}, page ${page}: ${result.cards.length} agents so far. Scrolling to the page numbers…`)
+        await inject(tabId, scrollToPager).catch(() => false)
+        const after = await inject(tabId, readAgentsPage).catch(() => undefined)
+        if (!(after?.hasNext ?? read.hasNext) || page >= MAX_PAGES) {
+          result.complete = true
+          break
+        }
+        const wait = zillowPauseMs(job.pacing.pagePauseSec, ZILLOW_TIMING_LIMITS.pagePauseSec[0])
+        await report('running', `Read ${location.label}, page ${page}. Waiting about ${Math.round(wait / 1000)} seconds before page ${page + 1}…`)
+        await pause(wait, control)
+        if (control.action !== 'run') {
+          await save()
+          return await stopped()
+        }
+        await chrome.tabs.update(tabId, { url: `${location.url}?page=${page + 1}` })
+      }
+      await save(true)
+      done.add(location.index)
+      counts.locationsDone++
+      await chrome.storage.local.set({ [DONE_KEY(job.id)]: [...done] })
+      await closeTab()
+    }
+    current = job.locations.length
+    await report('finished', `All ${job.locations.length} locations finished.`)
+    return 'finished'
+  } catch (failure) {
+    const reason = String(failure).replace(/^\w*Error:\s*/, '')
+    await report('stopped', `Stopped: could not save to the data folder (${reason}). Start again to continue from this location.`).catch(
+      () => undefined,
+    )
+    throw failure
+  } finally {
+    await closeTab()
+    if (ownTab?.id !== undefined) await chrome.tabs.update(ownTab.id, { active: true }).catch(() => undefined)
+  }
+}
