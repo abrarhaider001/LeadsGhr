@@ -333,3 +333,29 @@ export const zillowExtResultSchema = z.object({
   cards: z.array(zillowAgentCardSchema).max(5000),
 })
 export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
+
+/** Jobs removed from LeadsGhr Zillow's list (written by the extension); the desktop keeps their runs and agents. */
+export const ZILLOW_REMOVED_FILE = 'jobs-removed.json'
+export const zillowRemovedJobsSchema = z.object({ version: z.literal(ZILLOW_EXT_FORMAT_VERSION), ids: z.array(z.string().uuid()).max(500) })
+
+/** The jobs of jobs.json that were not removed in the extension. */
+export function visibleZillowJobs(list: unknown, removed: unknown): ZillowJob[] {
+  const parsed = zillowRemovedJobsSchema.safeParse(removed)
+  const gone = new Set(parsed.success ? parsed.data.ids : [])
+  return readZillowJobs(list).filter((job) => !gone.has(job.id))
+}
+
+/** One Zillow job for the Zillow Scraper page's Jobs table. */
+export type ZillowJobSummary = {
+  jobId: string
+  runId: string
+  title: string
+  createdAt: string
+  locations: number
+  /** Locations checked (completed or inaccessible). */
+  locationsDone: number
+  state: ZillowExtProgress['state'] | 'not-started'
+  message: string
+  /** Different agents saved for the job's run. */
+  agents: number
+}

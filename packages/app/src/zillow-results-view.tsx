@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ZillowAgentRow, ZillowScrapeProgress } from '@leadsghr/schemas'
-import { EmptyState, Icon, Table } from '@leadsghr/ui'
+import type { DesktopPreferences, ZillowAgentRow, ZillowScrapeProgress } from '@leadsghr/schemas'
+import { EmptyState, Icon, Table, type TableColumn } from '@leadsghr/ui'
 import { CustomSelect } from './custom-select'
 import { pageChoices } from './search-setup-page'
 import { ZillowMark } from './zillow-mark'
@@ -22,6 +22,18 @@ const STATE_TEXT: Record<ZillowScrapeProgress['state'], string> = {
   failed: 'Stopped by an error',
 }
 
+/** Which preference shows each column (Preferences → Zillow → Zillow result fields); # is always shown. */
+const COLUMN_PREFERENCE: Record<string, keyof DesktopPreferences> = {
+  name: 'zillowFieldAgent',
+  brokerage: 'zillowFieldBrokerage',
+  team: 'zillowFieldType',
+  rating: 'zillowFieldRating',
+  priceRange: 'zillowFieldPriceRange',
+  salesLast12Months: 'zillowFieldSales',
+  locations: 'zillowFieldListedIn',
+  profileUrl: 'zillowFieldProfile',
+}
+
 const errorText = (error: unknown) =>
   String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, '')
 
@@ -33,10 +45,13 @@ const errorText = (error: unknown) =>
 export function ZillowResultsView({
   runId,
   progress,
+  preferences,
   onBack,
 }: {
   runId: string
   progress: ZillowScrapeProgress | null
+  /** The result field preferences decide which columns are shown. */
+  preferences?: DesktopPreferences
   onBack(): void
 }) {
   const [rows, setRows] = useState<ZillowAgentRow[]>([])
@@ -159,7 +174,8 @@ export function ZillowResultsView({
             }
           />
         }
-        columns={[
+        columns={(
+          [
           { field: 'rowNumber', header: '#' },
           {
             field: 'name',
@@ -218,7 +234,11 @@ export function ZillowResultsView({
               </a>
             ),
           },
-        ]}
+          ] satisfies TableColumn<ZillowAgentRow & { rowNumber: number }>[]
+        ).filter((column) => {
+          const key = COLUMN_PREFERENCE[column.field]
+          return !key || !preferences || preferences[key] !== false
+        })}
       />
       {shown.length > 0 && (
         <div className="la-location-footer-pagination la-zillow-pager">

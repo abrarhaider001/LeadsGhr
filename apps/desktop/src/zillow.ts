@@ -5,7 +5,8 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import robotsParser from 'robots-parser'
 import {
-  readZillowJobs,
+  visibleZillowJobs,
+  ZILLOW_REMOVED_FILE,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
   ZILLOW_MAX_JOBS,
@@ -19,6 +20,7 @@ import {
   type ZillowExtProgress,
   type ZillowJob,
   type ZillowJobList,
+  type ZillowJobSummary,
   type ZillowScrapeProgress,
 } from '@leadsghr/schemas'
 import { desktopHttp } from './adapters'
@@ -77,7 +79,9 @@ async function writeJson(name: string, value: unknown) {
   await rename(temporary, join(dataFolder(), name))
 }
 
-const savedJobs = async (): Promise<ZillowJob[]> => readZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)))
+/** The jobs in jobs.json, minus the ones removed in the extension (their runs and agents stay). */
+const savedJobs = async (): Promise<ZillowJob[]> =>
+  visibleZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)), await readJson(join(dataFolder(), ZILLOW_REMOVED_FILE)))
 
 /**
  * Zillow's robots.txt, read once and reused for a day (it changes rarely). Each location's address is checked against
@@ -171,17 +175,16 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
     }
   }
 
-  /** Syncs the newest job (the one the page shows) and tells the page. */
+  /** Imports every saved job (unchanged files are skipped), keeps the newest job's progress, and tells the page. */
   let syncing: Promise<void> | null = null
   const syncLatest = () => {
     syncing ??= (async () => {
-      const [latest] = await savedJobs()
-      if (!latest) return
-      const next = await sync(latest).catch(() => null)
-      if (next) {
-        progress = next
-        broadcast()
+      const jobs = await savedJobs()
+      for (const [index, job] of jobs.entries()) {
+        const next = await sync(job).catch(() => null)
+        if (index === 0 && next) progress = next
       }
+      if (jobs.length) broadcast()
     })().finally(() => {
       syncing = null
     })
@@ -235,6 +238,28 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   ipcMain.handle('leadsghr:zillow:close', (event) => {
     owner(event)
     return status()
+  })
+  /** Every saved job with its status, for the Zillow Scraper page's Jobs table (reads files and the database only). */
+  ipcMain.handle('leadsghr:zillow:list-jobs', async (event): Promise<ZillowJobSummary[]> => {
+    owner(event)
+    const summaries: ZillowJobSummary[] = []
+    for (const job of await savedJobs()) {
+      const run = store.summary(job.runId)
+      if (!run) continue
+      const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
+      summaries.push({
+        jobId: job.id,
+        runId: job.runId,
+        title: job.title,
+        createdAt: job.createdAt,
+        locations: job.locations.length,
+        locationsDone: Math.min(job.locations.length, run.completed + run.inaccessible),
+        state: ext.success ? ext.data.state : 'not-started',
+        message: ext.success ? ext.data.message : 'Sent to LeadsGhr Zillow. Start it there.',
+        agents: store.agentCount(job.runId),
+      })
+    }
+    return summaries
   })
   ipcMain.handle('leadsghr:zillow:status', async (event) => {
     owner(event)

@@ -616,6 +616,52 @@ const groups: {
     ],
   },
   {
+    title: 'Zillow result fields',
+    description: 'Display these columns in the Zillow Scraper results table.',
+    options: [
+      {
+        key: 'zillowFieldAgent',
+        title: 'Agent or team name',
+        detail: 'Show the agent or team name from Zillow.',
+      },
+      {
+        key: 'zillowFieldBrokerage',
+        title: 'Brokerage',
+        detail: 'Show the brokerage the agent works with.',
+      },
+      {
+        key: 'zillowFieldType',
+        title: 'Type (agent or team)',
+        detail: 'Show whether the listing is a single agent or a team.',
+      },
+      {
+        key: 'zillowFieldRating',
+        title: 'Rating and reviews',
+        detail: 'Show the star rating with the number of reviews.',
+      },
+      {
+        key: 'zillowFieldPriceRange',
+        title: 'Price range',
+        detail: "Show the price range of the agent's sales.",
+      },
+      {
+        key: 'zillowFieldSales',
+        title: 'Sales in the last 12 months',
+        detail: 'Show how many sales the agent had in the last 12 months.',
+      },
+      {
+        key: 'zillowFieldListedIn',
+        title: 'Listed in',
+        detail: 'Show every location of the run the agent was listed in.',
+      },
+      {
+        key: 'zillowFieldProfile',
+        title: 'Zillow profile link',
+        detail: "Show a link to the agent's Zillow profile (opens in your browser).",
+      },
+    ],
+  },
+  {
     title: 'Automatic updates',
     description:
       'Applies to the installed app. A downloaded update installs when you restart or close LeadsGhr.',
@@ -1160,7 +1206,7 @@ const PREFERENCE_CATEGORIES: { name: PreferenceCategory; description: string }[]
   { name: 'Crawler', description: 'How Crawler and Pipeline read public websites.' },
   { name: 'Search', description: 'What searches and pipelines collect.' },
   { name: 'Email Validation', description: 'How LeadsGhr checks email addresses.' },
-  { name: 'Zillow', description: 'How long LeadsGhr Zillow waits between pages.' },
+  { name: 'Zillow', description: 'The Zillow Scraper results table and how long LeadsGhr Zillow waits between pages.' },
   { name: 'Updates', description: 'How LeadsGhr finds and installs new versions.' },
 ]
 const gearIcon = (
@@ -1199,7 +1245,9 @@ const groupCategory = (title: string): PreferenceCategory =>
     ? 'Crawler'
     : title === 'Automatic updates'
       ? 'Updates'
-      : 'Search'
+      : title === 'Zillow result fields'
+        ? 'Zillow'
+        : 'Search'
 
 export function ProfilePage({
   section,

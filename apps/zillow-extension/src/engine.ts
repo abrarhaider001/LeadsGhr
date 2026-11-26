@@ -31,7 +31,7 @@ import {
  * signed in to, filled in, or submitted.
  */
 
-export type Control = { action: 'run' | 'stop' }
+export type Control = { action: 'run' | 'pause' | 'stop' }
 export type EngineUpdate = { progress: ZillowExtProgress; counts: Counts; page: number; startedAt: number }
 
 const MAX_PAGES = 100
@@ -100,7 +100,10 @@ async function inject<T>(tabId: number, func: () => T | Promise<T>): Promise<T |
 export async function runJob(job: ZillowJob, control: Control, onUpdate: (update: EngineUpdate) => void): Promise<ZillowExtProgress['state']> {
   const done = await finishedLocations(job.id)
   const earlier = await readJobProgress(job.id)
-  const counts: Counts = earlier?.counts ? { ...earlier.counts } : { agents: 0, locationsDone: 0, noAgents: 0 }
+  // Continue the counts of an earlier run of this job (after Resume), so the totals stay right.
+  const counts: Counts = earlier?.counts?.perLocation
+    ? { ...earlier.counts, perLocation: { ...earlier.counts.perLocation } }
+    : { agents: 0, withAgents: 0, noAgents: 0, perLocation: {} }
   const startedAt = Date.now()
   const ownTab = await chrome.tabs.getCurrent()
   let tabId: number | undefined
@@ -128,8 +131,12 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
     tabId = undefined
   }
   const stopped = async () => {
-    await report('stopped', 'Stopped. Start again to continue from this location.')
-    return 'stopped' as const
+    const paused = control.action === 'pause'
+    await report(
+      paused ? 'paused' : 'stopped',
+      paused ? 'Paused. Resume to continue from this location.' : 'Stopped. Start again to continue from this location.',
+    )
+    return paused ? ('paused' as const) : ('stopped' as const)
   }
 
   try {
@@ -156,6 +163,9 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
         updatedAt: new Date().toISOString(),
         cards: [],
       }
+      // A location that was cut short earlier starts again from its first page: drop its earlier count.
+      counts.agents = Math.max(0, counts.agents - (counts.perLocation[location.index] ?? 0))
+      counts.perLocation[location.index] = 0
       const seen = new Set<string>()
       const save = async (final = false) => {
         result.updatedAt = new Date().toISOString()
@@ -208,6 +218,7 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
         result.found = read.found || result.found
         result.pages = page
         counts.agents += fresh.length
+        counts.perLocation[location.index] = result.cards.length
         await save()
         await report('running', `Reading ${location.label}, page ${page}: ${result.cards.length} agents so far. Scrolling to the page numbers…`)
         await inject(tabId, scrollToPager).catch(() => false)
@@ -227,7 +238,7 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
       }
       await save(true)
       done.add(location.index)
-      counts.locationsDone++
+      if (result.outcome === 'agents') counts.withAgents++
       await chrome.storage.local.set({ [DONE_KEY(job.id)]: [...done] })
       await closeTab()
     }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
-import { BentoFloat, BentoGrid, BentoTile, Icon } from '@leadsghr/ui'
-import type { DesktopPreferences, ZillowCoverageSummary, ZillowScrapeProgress } from '@leadsghr/schemas'
+import { BentoFloat, BentoGrid, BentoTile, EmptyState, Icon, Table } from '@leadsghr/ui'
+import type { DesktopPreferences, ZillowCoverageSummary, ZillowJobSummary, ZillowScrapeProgress } from '@leadsghr/schemas'
 import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
 import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
 import { ZillowResultsView } from './zillow-results-view'
@@ -16,6 +16,7 @@ export type ZillowStatus = {
 }
 
 type ZillowBridge = {
+  listZillowJobs(): Promise<ZillowJobSummary[]>
   launchZillow(input: { runId: string }): Promise<ZillowStatus>
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
@@ -81,58 +82,31 @@ function BrowserPreview() {
   )
 }
 
-const STATE_LABELS: Record<ZillowScrapeProgress['state'], string> = {
-  waiting: 'Waiting for LeadsGhr Zillow',
-  running: 'Scraping',
-  done: 'Finished',
+const JOB_STATE_LABELS: Record<ZillowJobSummary['state'], string> = {
+  'not-started': 'Not started',
+  running: 'Running',
+  waiting: 'Running',
+  paused: 'Paused',
   stopped: 'Stopped',
-  blocked: 'Stopped at a Zillow check page',
-  failed: 'Stopped by an error',
+  blocked: 'Stopped by Zillow',
+  finished: 'Finished',
 }
-
-/** Live progress of the scraper: locations checked, with and without agents, and agents read. */
-function ZillowProgressPanel({ progress, onOpen }: { progress: ZillowScrapeProgress; onOpen?(): void }) {
-  const stats: [string, number][] = [
-    ['Locations checked', progress.checked],
-    ['With agents', progress.withAgents],
-    ['No agents', progress.noAgents],
-    ['Inaccessible', progress.inaccessible],
-    ['Agent cards read', progress.cardsRead],
-    ['Different agents', progress.agents],
-  ]
-  return (
-    <div className={`la-zillow-progress is-${progress.state}`} role="status" aria-live="polite">
-      <div className="la-zillow-progress-head">
-        <b>{STATE_LABELS[progress.state]}</b>
-        <span>
-          {progress.checked.toLocaleString()} of {progress.total.toLocaleString()} locations
-        </span>
-        {onOpen ? (
-          <button type="button" className="la-scraper-action" onClick={onOpen}>
-            Open results
-          </button>
-        ) : null}
-      </div>
-      <div className="la-zillow-progress-bar" aria-hidden="true">
-        <i style={{ width: `${progress.total ? Math.floor((progress.checked / progress.total) * 100) : 0}%` }} />
-      </div>
-      {progress.message ? <p className="la-mailer-status">{progress.message}</p> : null}
-      <dl className="la-zillow-progress-stats">
-        {stats.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value.toLocaleString()}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  )
-}
+const jobTone = (state: ZillowJobSummary['state']) =>
+  state === 'finished'
+    ? ' is-done'
+    : state === 'blocked' || state === 'paused' || state === 'stopped'
+      ? ' is-warning'
+      : state === 'not-started'
+        ? ' is-idle'
+        : ''
+/** How often the Jobs table is refreshed while the page is open (it also refreshes when the extension saves). */
+const JOBS_REFRESH_MS = 5000
 
 /**
- * Zillow Scraper (Discovery tools): Start records the chosen locations as a coverage run, then the desktop app opens
- * each location's Zillow agent page in its own Chrome (visible or in the background, Preferences → Zillow) and reads
- * the agent cards (apps/desktop/src/zillow.ts). Progress arrives with the status; Stop closes Chrome.
+ * Zillow Scraper (Discovery tools), laid out like the LeadsGhr Scraper page: two bento tiles (what it does, and how to
+ * install LeadsGhr Zillow), then every job sent to the extension with its status, locations, and agents, each with
+ * Open results. Start scraping opens the setup view (states and locations); Start records them as a coverage run and
+ * sends the job to the extension (apps/desktop/src/zillow.ts).
  */
 export function ZillowPage({
   preferences,
@@ -152,6 +126,9 @@ export function ZillowPage({
   const [inventory, setInventory] = useState<CoverageInventory | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [summary, setSummary] = useState<ZillowCoverageSummary | null>(null)
+  const [jobs, setJobs] = useState<ZillowJobSummary[] | null>(null)
+  /** The run whose results are open (a job from the table, or the job just sent). */
+  const [openRunId, setOpenRunId] = useState<string | null>(null)
 
   const apply = (next: ZillowStatus) => {
     setStatus(next)
@@ -165,8 +142,29 @@ export function ZillowPage({
     void bridge()?.latestZillowCoverage?.().then((latest) => setSummary(latest ?? null))
     // The coverage inventory is large: load it only when this page opens.
     void import('../data/us-coverage.json').then((module) => setInventory(module.default as CoverageInventory))
-    const unsubscribe = bridge()?.onZillowStatus?.((next) => apply(next))
-    return () => unsubscribe?.()
+    // The Jobs table: refreshed every few seconds and whenever the extension saves (the status message).
+    let active = true
+    let timer = 0
+    const refresh = async () => {
+      try {
+        const list = await bridge()?.listZillowJobs?.()
+        if (active) setJobs(list ?? [])
+      } catch {
+        if (active) setJobs((current) => current ?? [])
+      }
+      window.clearTimeout(timer)
+      if (active) timer = window.setTimeout(() => void refresh(), JOBS_REFRESH_MS)
+    }
+    void refresh()
+    const unsubscribe = bridge()?.onZillowStatus?.((next) => {
+      apply(next)
+      void refresh()
+    })
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      unsubscribe?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -196,6 +194,7 @@ export function ZillowPage({
       setSummary(run)
       if (!run) throw new Error('The coverage run could not be recorded.')
       apply(await api.launchZillow({ runId: run.runId }))
+      setOpenRunId(run.runId)
       show('results')
     } catch (error) {
       setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
@@ -210,9 +209,16 @@ export function ZillowPage({
     }
   })
 
-  const resultsRunId = status.progress?.runId ?? summary?.runId ?? null
+  const resultsRunId = openRunId ?? status.progress?.runId ?? summary?.runId ?? null
   if (view === 'results' && resultsRunId)
-    return <ZillowResultsView runId={resultsRunId} progress={status.progress ?? null} onBack={() => show('overview')} />
+    return (
+      <ZillowResultsView
+        runId={resultsRunId}
+        progress={status.progress ?? null}
+        preferences={preferences}
+        onBack={() => show('overview')}
+      />
+    )
   if (view === 'setup')
     return (
       <section className="la-ext-page">
@@ -243,16 +249,6 @@ export function ZillowPage({
           {message}
         </p>
       ) : null}
-      {status.progress ? (
-        <ZillowProgressPanel progress={status.progress} onOpen={() => show('results')} />
-      ) : summary ? (
-        <p className="la-mailer-status">
-          Last run: {(summary.completed + summary.inaccessible).toLocaleString()} of {summary.total.toLocaleString()} locations checked.{' '}
-          <button type="button" className="la-scraper-action" onClick={() => show('results')}>
-            Open results
-          </button>
-        </p>
-      ) : null}
       <BentoGrid>
         <BentoTile
           tone="brand"
@@ -272,6 +268,74 @@ export function ZillowPage({
           profile kept for this. To update, build again and press Reload in chrome://extensions.
         </BentoTile>
       </BentoGrid>
+      <section className="la-mailer-block" aria-labelledby="la-zillow-jobs">
+        <header>
+          <h3 id="la-zillow-jobs">Jobs{jobs ? ` (${jobs.length})` : ''}</h3>
+        </header>
+        <p className="la-mailer-status">
+          Every job sent to LeadsGhr Zillow, newest first. Agents are imported here as the extension saves each page,
+          also while this page is closed.
+        </p>
+        <Table
+          data={jobs ?? []}
+          loading={jobs === null}
+          paginator={false}
+          tableClassName="la-scraper-jobs-table"
+          rowKey={(job) => job.jobId}
+          empty={
+            <EmptyState
+              title="No jobs yet"
+              description="Select Start scraping, choose the states and locations, then select Start."
+            />
+          }
+          columns={[
+            {
+              field: 'title',
+              header: 'Job',
+              cell: (job) => (
+                <>
+                  <strong className="la-result-ellipsis" title={job.title}>
+                    {job.title}
+                  </strong>
+                  <small className="la-scraper-jobs-date">Sent {new Date(job.createdAt).toLocaleString()}</small>
+                </>
+              ),
+            },
+            {
+              field: 'state',
+              header: 'Status',
+              cell: (job) => (
+                <span className={`la-scraper-state${jobTone(job.state)}`} title={job.message}>
+                  {JOB_STATE_LABELS[job.state]}
+                </span>
+              ),
+            },
+            {
+              field: 'locations',
+              header: 'Locations',
+              cell: (job) => `${job.locationsDone.toLocaleString()} of ${job.locations.toLocaleString()}`,
+            },
+            { field: 'agents', header: 'Agents', cell: (job) => job.agents.toLocaleString() },
+            {
+              field: 'actions',
+              header: '',
+              className: 'la-scraper-jobs-actions',
+              cell: (job) => (
+                <button
+                  type="button"
+                  className="la-scraper-action"
+                  onClick={() => {
+                    setOpenRunId(job.runId)
+                    show('results')
+                  }}
+                >
+                  <Icon name="search" size={14} /> Open results
+                </button>
+              ),
+            },
+          ]}
+        />
+      </section>
     </section>
   )
 }

@@ -130,6 +130,15 @@ export const desktopPreferencesSchema = z.object({
   emailVerifyPerSession: z.number().int().min(1).max(40).default(8),
   emailVerifyPaceMs: z.number().int().min(0).max(5000).default(400),
   /** Zillow Scraper: pause between two results pages of a location, and between two locations (seconds, about). */
+  /** Zillow Scraper results table: which columns are shown (Preferences → Zillow → Zillow result fields). */
+  zillowFieldAgent: z.boolean().default(true),
+  zillowFieldBrokerage: z.boolean().default(false),
+  zillowFieldType: z.boolean().default(false),
+  zillowFieldRating: z.boolean().default(true),
+  zillowFieldPriceRange: z.boolean().default(true),
+  zillowFieldSales: z.boolean().default(false),
+  zillowFieldListedIn: z.boolean().default(false),
+  zillowFieldProfile: z.boolean().default(true),
   zillowPagePauseSec: z
     .number()
     .min(ZILLOW_TIMING_LIMITS.pagePauseSec[0])
@@ -186,6 +195,14 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   emailVerifyEhlo: 'verify.example.com',
   emailVerifyPerSession: 8,
   emailVerifyPaceMs: 400,
+  zillowFieldAgent: true,
+  zillowFieldBrokerage: false,
+  zillowFieldType: false,
+  zillowFieldRating: true,
+  zillowFieldPriceRange: true,
+  zillowFieldSales: false,
+  zillowFieldListedIn: false,
+  zillowFieldProfile: true,
   zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
   zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,
