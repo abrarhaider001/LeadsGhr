@@ -68,6 +68,8 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   launchZillow: () => ipcRenderer.invoke('leadsghr:zillow:launch'),
   closeZillow: () => ipcRenderer.invoke('leadsghr:zillow:close'),
   zillowStatus: () => ipcRenderer.invoke('leadsghr:zillow:status'),
+  startZillowCoverage: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow-coverage:start', input),
+  latestZillowCoverage: () => ipcRenderer.invoke('leadsghr:zillow-coverage:latest'),
   onZillowStatus: (callback: (status: unknown) => void) => {
     const listener = (_event: unknown, status: unknown) => callback(status)
     ipcRenderer.on('leadsghr:zillow:status', listener)

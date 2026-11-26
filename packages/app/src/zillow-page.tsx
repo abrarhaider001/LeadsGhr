@@ -1,6 +1,7 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
-import { BentoFloat, BentoGrid, BentoTile } from '@leadsghr/ui'
-import type { DesktopPreferences } from '@leadsghr/schemas'
+import { BentoFloat, BentoGrid, BentoTile, Icon } from '@leadsghr/ui'
+import type { DesktopPreferences, ZillowCoverageSummary } from '@leadsghr/schemas'
+import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
 import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
 
 export type ZillowStatus = { open: boolean; visible: boolean; startedAt: string | null }
@@ -10,6 +11,8 @@ type ZillowBridge = {
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
   onZillowStatus(callback: (status: ZillowStatus) => void): () => void
+  startZillowCoverage(input: { keys: string[] }): Promise<ZillowCoverageSummary | null>
+  latestZillowCoverage(): Promise<ZillowCoverageSummary | null>
 }
 
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
@@ -78,13 +81,20 @@ export function ZillowPage({
   preferences,
   actionRef,
   onStatusChange,
+  onViewChange,
 }: {
   preferences: DesktopPreferences
   actionRef?: MutableRefObject<(() => void) | null>
   onStatusChange?(status: ZillowStatus): void
+  /** The page has two views: the overview tiles, and the setup view with states, locations, and coverage. */
+  onViewChange?(view: 'overview' | 'setup'): void
 }) {
   const [status, setStatus] = useState<ZillowStatus>({ open: false, visible: false, startedAt: null })
   const [message, setMessage] = useState('')
+  const [view, setView] = useState<'overview' | 'setup'>('overview')
+  const [inventory, setInventory] = useState<CoverageInventory | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [summary, setSummary] = useState<ZillowCoverageSummary | null>(null)
 
   const apply = (next: ZillowStatus) => {
     setStatus(next)
@@ -92,18 +102,41 @@ export function ZillowPage({
   }
 
   useEffect(() => {
+    // The page always opens on the overview; tell the header so its button reads Start scraping.
+    onViewChange?.('overview')
     void bridge()?.zillowStatus?.().then((current) => current && apply(current))
+    void bridge()?.latestZillowCoverage?.().then((latest) => setSummary(latest ?? null))
+    // The coverage inventory is large: load it only when this page opens.
+    void import('../data/us-coverage.json').then((module) => setInventory(module.default as CoverageInventory))
     const unsubscribe = bridge()?.onZillowStatus?.((next) => apply(next))
     return () => unsubscribe?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** Start scraping: record the selected locations as a coverage run, then open Zillow. Stop: close Chrome. */
+  const show = (next: 'overview' | 'setup') => {
+    setView(next)
+    onViewChange?.(next)
+  }
+
   async function toggle() {
     setMessage('')
+    // Overview: Start scraping opens the setup view (states, locations, coverage).
+    if (view === 'overview' && !status.open) {
+      show('setup')
+      return
+    }
     try {
       const api = bridge()
-      if (!api?.launchZillow || !api.closeZillow) throw new Error('Restart the desktop app to enable Zillow.')
-      apply(status.open ? await api.closeZillow() : await api.launchZillow())
+      if (!api?.launchZillow || !api.closeZillow || !api.startZillowCoverage)
+        throw new Error('Restart the desktop app to enable Zillow.')
+      if (status.open) {
+        apply(await api.closeZillow())
+        return
+      }
+      if (!selected.size) throw new Error('Select at least one state and location first.')
+      setSummary(await api.startZillowCoverage({ keys: [...selected] }))
+      apply(await api.launchZillow())
     } catch (error) {
       setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
     }
@@ -118,6 +151,31 @@ export function ZillowPage({
   })
 
   const shown = preferences.zillowShowChrome
+  if (view === 'setup')
+    return (
+      <section className="la-ext-page">
+        <button type="button" className="la-scraper-back la-zillow-back" onClick={() => show('overview')}>
+          <Icon name="chevron" size={14} /> Zillow Scraper
+        </button>
+        {message ? (
+          <p className="la-mailer-status la-scraper-error" role="status">
+            {message}
+          </p>
+        ) : null}
+        {status.open && (
+          <p className="la-mailer-status" role="status">
+            {status.visible ? 'Zillow is open in a separate Chrome window.' : 'Zillow is running in Chrome in the background.'}{' '}
+            Select Stop in the header to close it.
+          </p>
+        )}
+        {inventory ? (
+          <ZillowCoveragePicker inventory={inventory} selected={selected} onSelected={setSelected} />
+        ) : (
+          <p className="la-mailer-status">Loading the US location inventory…</p>
+        )}
+      </section>
+    )
+
   return (
     <section className="la-ext-page">
       {message ? (
@@ -134,9 +192,9 @@ export function ZillowPage({
         >
           {status.open
             ? status.visible
-              ? 'Zillow is open in a separate Chrome window. Select Close Zillow in the header to close it.'
-              : 'Zillow is running in Chrome in the background. Select Close Zillow in the header to stop it.'
-            : 'Select Launch Zillow to open zillow.com in a fresh Chrome that is not signed in, like the Google Maps search. Closing it removes its temporary profile.'}
+              ? 'Zillow is open in a separate Chrome window. Select Stop in the header to close it.'
+              : 'Zillow is running in Chrome in the background. Select Stop in the header to stop it.'
+            : 'Select Start scraping to choose states and locations. Start then records them as a coverage run and opens zillow.com in a fresh Chrome that is not signed in.'}
         </BentoTile>
         <BentoTile
           title={shown ? 'Chrome window is shown' : 'Chrome runs in the background'}

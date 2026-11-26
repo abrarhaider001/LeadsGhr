@@ -197,7 +197,7 @@ function ChoiceMark({ selected }: { selected: boolean }) {
   )
 }
 
-function ChoiceTile({
+export function ChoiceTile({
   label,
   selected,
   onClick,
@@ -241,7 +241,7 @@ function ChoiceTile({
   )
 }
 
-function IconAction({
+export function IconAction({
   label,
   disabled,
   onClick,
@@ -266,7 +266,7 @@ function IconAction({
   )
 }
 
-function ChoiceCard({
+export function ChoiceCard({
   title,
   description,
   query,

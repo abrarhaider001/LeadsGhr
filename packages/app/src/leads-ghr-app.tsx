@@ -138,6 +138,7 @@ export function LeadsGhrApp() {
   const downloadScraperRef = useRef<(() => void) | null>(null)
   const zillowActionRef = useRef<(() => void) | null>(null)
   const [zillowOpen, setZillowOpen] = useState(false)
+  const [zillowView, setZillowView] = useState<'overview' | 'setup'>('overview')
   const [crawlExport, setCrawlExport] = useState<{
     fileName: string
     filePath: string
@@ -598,11 +599,11 @@ export function LeadsGhrApp() {
               <Button type="button" onClick={() => zillowActionRef.current?.()}>
                 {zillowOpen ? (
                   <>
-                    <Icon name="stop" size={16} /> Close Zillow
+                    <Icon name="stop" size={16} /> Stop
                   </>
                 ) : (
                   <>
-                    <Icon name="play" size={16} /> Launch Zillow
+                    <Icon name="play" size={16} /> {zillowView === 'setup' ? 'Start' : 'Start scraping'}
                   </>
                 )}
               </Button>
@@ -658,6 +659,7 @@ export function LeadsGhrApp() {
               preferences={preferences}
               actionRef={zillowActionRef}
               onStatusChange={(status: ZillowStatus) => setZillowOpen(status.open)}
+              onViewChange={setZillowView}
             />
           ) : page === 'Email Templates' ? (
             <EmailTemplatesPage />

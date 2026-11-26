@@ -9992,3 +9992,16 @@ a {
 .la-zillow-hero .la-bento-art {
   min-height: 300px;
 }
+
+/* Zillow Scraper: location picker and coverage report under the tiles. */
+.la-zillow-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+}
+.la-zillow-more {
+  align-self: center;
+}
+.la-zillow-back {
+  align-self: flex-start;
+}
