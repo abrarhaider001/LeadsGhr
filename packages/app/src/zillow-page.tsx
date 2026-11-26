@@ -1,13 +1,21 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
 import { BentoFloat, BentoGrid, BentoTile, Icon } from '@leadsghr/ui'
-import type { DesktopPreferences, ZillowCoverageSummary } from '@leadsghr/schemas'
+import type { DesktopPreferences, ZillowCoverageSummary, ZillowScrapeProgress } from '@leadsghr/schemas'
 import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
 import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
+import { ZillowResultsView } from './zillow-results-view'
 
-export type ZillowStatus = { open: boolean; visible: boolean; startedAt: string | null }
+export type ZillowView = 'overview' | 'setup' | 'results'
+
+export type ZillowStatus = {
+  open: boolean
+  visible: boolean
+  startedAt: string | null
+  progress?: ZillowScrapeProgress | null
+}
 
 type ZillowBridge = {
-  launchZillow(): Promise<ZillowStatus>
+  launchZillow(input: { runId: string }): Promise<ZillowStatus>
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
   onZillowStatus(callback: (status: ZillowStatus) => void): () => void
@@ -72,10 +80,57 @@ function BrowserPreview() {
   )
 }
 
+const STATE_LABELS: Record<ZillowScrapeProgress['state'], string> = {
+  running: 'Scraping',
+  done: 'Finished',
+  stopped: 'Stopped',
+  blocked: 'Stopped at a Zillow check page',
+  failed: 'Stopped by an error',
+}
+
+/** Live progress of the scraper: locations checked, with and without agents, and agents read. */
+function ZillowProgressPanel({ progress, onOpen }: { progress: ZillowScrapeProgress; onOpen?(): void }) {
+  const stats: [string, number][] = [
+    ['Locations checked', progress.checked],
+    ['With agents', progress.withAgents],
+    ['No agents', progress.noAgents],
+    ['Inaccessible', progress.inaccessible],
+    ['Agent cards read', progress.cardsRead],
+    ['Different agents', progress.agents],
+  ]
+  return (
+    <div className={`la-zillow-progress is-${progress.state}`} role="status" aria-live="polite">
+      <div className="la-zillow-progress-head">
+        <b>{STATE_LABELS[progress.state]}</b>
+        <span>
+          {progress.checked.toLocaleString()} of {progress.total.toLocaleString()} locations
+        </span>
+        {onOpen ? (
+          <button type="button" className="la-scraper-action" onClick={onOpen}>
+            Open results
+          </button>
+        ) : null}
+      </div>
+      <div className="la-zillow-progress-bar" aria-hidden="true">
+        <i style={{ width: `${progress.total ? Math.floor((progress.checked / progress.total) * 100) : 0}%` }} />
+      </div>
+      {progress.message ? <p className="la-mailer-status">{progress.message}</p> : null}
+      <dl className="la-zillow-progress-stats">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value.toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 /**
- * Zillow Scraper (Discovery tools): opens zillow.com in its own Chrome, like the Google Maps search, visible or in
- * the background as chosen in Preferences → Zillow. Launch Zillow / Close Zillow sits in the page header. It only
- * opens the page; nothing is read from Zillow.
+ * Zillow Scraper (Discovery tools): Start records the chosen locations as a coverage run, then the desktop app opens
+ * each location's Zillow agent page in its own Chrome (visible or in the background, Preferences → Zillow) and reads
+ * the agent cards (apps/desktop/src/zillow.ts). Progress arrives with the status; Stop closes Chrome.
  */
 export function ZillowPage({
   preferences,
@@ -86,12 +141,12 @@ export function ZillowPage({
   preferences: DesktopPreferences
   actionRef?: MutableRefObject<(() => void) | null>
   onStatusChange?(status: ZillowStatus): void
-  /** The page has two views: the overview tiles, and the setup view with states, locations, and coverage. */
-  onViewChange?(view: 'overview' | 'setup'): void
+  /** The page's views: the overview tiles, the setup view (states and locations), and the results table. */
+  onViewChange?(view: ZillowView): void
 }) {
   const [status, setStatus] = useState<ZillowStatus>({ open: false, visible: false, startedAt: null })
   const [message, setMessage] = useState('')
-  const [view, setView] = useState<'overview' | 'setup'>('overview')
+  const [view, setView] = useState<ZillowView>('overview')
   const [inventory, setInventory] = useState<CoverageInventory | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [summary, setSummary] = useState<ZillowCoverageSummary | null>(null)
@@ -114,7 +169,7 @@ export function ZillowPage({
   }, [])
 
   /** Start scraping: record the selected locations as a coverage run, then open Zillow. Stop: close Chrome. */
-  const show = (next: 'overview' | 'setup') => {
+  const show = (next: ZillowView) => {
     setView(next)
     onViewChange?.(next)
   }
@@ -122,7 +177,7 @@ export function ZillowPage({
   async function toggle() {
     setMessage('')
     // Overview: Start scraping opens the setup view (states, locations, coverage).
-    if (view === 'overview' && !status.open) {
+    if (view !== 'setup' && !status.open) {
       show('setup')
       return
     }
@@ -135,8 +190,11 @@ export function ZillowPage({
         return
       }
       if (!selected.size) throw new Error('Select at least one state and location first.')
-      setSummary(await api.startZillowCoverage({ keys: [...selected] }))
-      apply(await api.launchZillow())
+      const run = await api.startZillowCoverage({ keys: [...selected] })
+      setSummary(run)
+      if (!run) throw new Error('The coverage run could not be recorded.')
+      apply(await api.launchZillow({ runId: run.runId }))
+      show('results')
     } catch (error) {
       setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
     }
@@ -151,6 +209,9 @@ export function ZillowPage({
   })
 
   const shown = preferences.zillowShowChrome
+  const resultsRunId = status.progress?.runId ?? summary?.runId ?? null
+  if (view === 'results' && resultsRunId)
+    return <ZillowResultsView runId={resultsRunId} progress={status.progress ?? null} onBack={() => show('overview')} />
   if (view === 'setup')
     return (
       <section className="la-ext-page">
@@ -183,6 +244,16 @@ export function ZillowPage({
           {message}
         </p>
       ) : null}
+      {status.progress ? (
+        <ZillowProgressPanel progress={status.progress} onOpen={() => show('results')} />
+      ) : summary ? (
+        <p className="la-mailer-status">
+          Last run: {(summary.completed + summary.inaccessible).toLocaleString()} of {summary.total.toLocaleString()} locations checked.{' '}
+          <button type="button" className="la-scraper-action" onClick={() => show('results')}>
+            Open results
+          </button>
+        </p>
+      ) : null}
       <BentoGrid>
         <BentoTile
           tone="brand"
@@ -194,7 +265,7 @@ export function ZillowPage({
             ? status.visible
               ? 'Zillow is open in a separate Chrome window. Select Stop in the header to close it.'
               : 'Zillow is running in Chrome in the background. Select Stop in the header to stop it.'
-            : 'Select Start scraping to choose states and locations. Start then records them as a coverage run and opens zillow.com in a fresh Chrome that is not signed in.'}
+            : "Select Start scraping to choose states and locations. Start then opens each location's Zillow agent page in a fresh Chrome that is not signed in, one at a time, and reads the agents listed."}
         </BentoTile>
         <BentoTile
           title={shown ? 'Chrome window is shown' : 'Chrome runs in the background'}

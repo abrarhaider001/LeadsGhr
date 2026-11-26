@@ -1,11 +1,19 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { zillowAgentsToCsv } from '@leadsghr/export'
+import { leadsGhrExportsDirectory } from './paths'
 import type Database from 'better-sqlite3'
 import {
   ZILLOW_LOCATION_KINDS,
   parseZillowLocationKey,
   zillowCoverageStartSchema,
+  zillowLocationLabel,
+  zillowScrapeStartSchema,
   type ZillowCoverageCounts,
+  type ZillowAgentCard,
+  type ZillowAgentRow,
   type ZillowCoverageStatus,
   type ZillowCoverageSummary,
   type ZillowLocationKind,
@@ -25,7 +33,10 @@ export function createZillowCoverageStore(db: Database.Database) {
   db.exec(`CREATE TABLE IF NOT EXISTS zillow_coverage_runs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, total INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS zillow_coverage_items (id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES zillow_coverage_runs(id) ON DELETE CASCADE, location_key TEXT NOT NULL, state TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', reason TEXT, checked_at TEXT, UNIQUE (run_id, location_key));
     CREATE INDEX IF NOT EXISTS zillow_coverage_items_run_idx ON zillow_coverage_items(run_id, status);
-    CREATE INDEX IF NOT EXISTS zillow_coverage_runs_created_idx ON zillow_coverage_runs(created_at DESC);`)
+    CREATE INDEX IF NOT EXISTS zillow_coverage_runs_created_idx ON zillow_coverage_runs(created_at DESC);
+    CREATE TABLE IF NOT EXISTS zillow_agents (id TEXT PRIMARY KEY, profile_url TEXT NOT NULL UNIQUE, name TEXT NOT NULL, brokerage TEXT NOT NULL DEFAULT '', team INTEGER NOT NULL DEFAULT 0, rating REAL, reviews INTEGER NOT NULL DEFAULT 0, price_range TEXT NOT NULL DEFAULT '', sales_last_12_months INTEGER NOT NULL DEFAULT 0, first_seen_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS zillow_agent_locations (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES zillow_agents(id) ON DELETE CASCADE, run_id TEXT NOT NULL REFERENCES zillow_coverage_runs(id) ON DELETE CASCADE, location_key TEXT NOT NULL, sales_in_location INTEGER NOT NULL DEFAULT 0, seen_at TEXT NOT NULL, UNIQUE (agent_id, run_id, location_key));
+    CREATE INDEX IF NOT EXISTS zillow_agent_locations_run_idx ON zillow_agent_locations(run_id);`)
 
   function start(keys: string[]): string {
     const locations = [...new Set(keys)].map(parseZillowLocationKey).filter((item) => item !== null)
@@ -94,7 +105,97 @@ export function createZillowCoverageStore(db: Database.Database) {
     ).run(status, reason || null, new Date().toISOString(), runId, key)
   }
 
-  return { start, summary, latest, mark }
+  /** The run's locations that have not been checked yet, in the order they were chosen. */
+  function pending(runId: string): { key: string; state: string; kind: ZillowLocationKind; name: string }[] {
+    return db
+      .prepare(
+        "SELECT location_key AS key, state, kind, name FROM zillow_coverage_items WHERE run_id = ? AND status = 'pending' ORDER BY rowid",
+      )
+      .all(runId) as { key: string; state: string; kind: ZillowLocationKind; name: string }[]
+  }
+
+  /**
+   * Saves the agent cards read for one location. Each agent is stored once (by profile link) and updated with the
+   * latest card; the location it was seen in is recorded for this run.
+   */
+  function saveCards(runId: string, key: string, cards: ZillowAgentCard[]) {
+    const now = new Date().toISOString()
+    const upsert = db.prepare(
+      `INSERT INTO zillow_agents (id, profile_url, name, brokerage, team, rating, reviews, price_range, sales_last_12_months, first_seen_at, updated_at)
+       VALUES (@id, @profileUrl, @name, @brokerage, @team, @rating, @reviews, @priceRange, @salesLast12Months, @now, @now)
+       ON CONFLICT(profile_url) DO UPDATE SET name = excluded.name, brokerage = excluded.brokerage, team = excluded.team,
+         rating = excluded.rating, reviews = excluded.reviews, price_range = excluded.price_range,
+         sales_last_12_months = excluded.sales_last_12_months, updated_at = excluded.updated_at`,
+    )
+    const agentId = db.prepare('SELECT id FROM zillow_agents WHERE profile_url = ?')
+    const seen = db.prepare(
+      'INSERT OR IGNORE INTO zillow_agent_locations (id, agent_id, run_id, location_key, sales_in_location, seen_at) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    db.transaction(() => {
+      for (const card of cards) {
+        upsert.run({ ...card, id: randomUUID(), team: card.team ? 1 : 0, now })
+        const row = agentId.get(card.profileUrl) as { id: string }
+        seen.run(randomUUID(), row.id, runId, key, card.salesInLocation, now)
+      }
+    })()
+  }
+
+  /** Different agents seen in a run. */
+  function agentCount(runId: string): number {
+    return (
+      db.prepare('SELECT COUNT(DISTINCT agent_id) AS count FROM zillow_agent_locations WHERE run_id = ?').get(runId) as {
+        count: number
+      }
+    ).count
+  }
+
+  /** The agents saved in a run, newest first, each with the locations of the run it was listed in. */
+  function agents(runId: string): ZillowAgentRow[] {
+    const rows = db
+      .prepare(
+        `SELECT a.id, a.profile_url, a.name, a.brokerage, a.team, a.rating, a.reviews, a.price_range,
+           a.sales_last_12_months, MIN(l.seen_at) AS seen_at, SUM(l.sales_in_location) AS sales_in_location,
+           json_group_array(json_object('state', i.state, 'kind', i.kind, 'name', i.name)) AS locations
+         FROM zillow_agent_locations l
+         JOIN zillow_agents a ON a.id = l.agent_id
+         JOIN zillow_coverage_items i ON i.run_id = l.run_id AND i.location_key = l.location_key
+         WHERE l.run_id = ?
+         GROUP BY a.id
+         ORDER BY MIN(l.rowid)`,
+      )
+      .all(runId) as {
+      id: string
+      profile_url: string
+      name: string
+      brokerage: string
+      team: number
+      rating: number | null
+      reviews: number
+      price_range: string
+      sales_last_12_months: number
+      seen_at: string
+      sales_in_location: number
+      locations: string
+    }[]
+    return rows.map((row) => ({
+      id: row.id,
+      profileUrl: row.profile_url,
+      name: row.name,
+      brokerage: row.brokerage,
+      team: Boolean(row.team),
+      rating: row.rating,
+      reviews: row.reviews,
+      priceRange: row.price_range,
+      salesLast12Months: row.sales_last_12_months,
+      salesInLocation: row.sales_in_location,
+      seenAt: row.seen_at,
+      locations: (JSON.parse(row.locations) as { state: string; kind: ZillowLocationKind; name: string }[]).map(
+        zillowLocationLabel,
+      ),
+    }))
+  }
+
+  return { start, summary, latest, mark, pending, saveCards, agentCount, agents }
 }
 
 export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowCoverageStore>) {
@@ -109,5 +210,31 @@ export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowC
   ipcMain.handle('leadsghr:zillow-coverage:latest', (event) => {
     owner(event)
     return store.latest()
+  })
+  ipcMain.handle('leadsghr:zillow:agents', (event, input: unknown) => {
+    owner(event)
+    return store.agents(zillowScrapeStartSchema.parse(input).runId)
+  })
+  /** Writes the run's agents to C:\LeadsGhr\exports as CSV and returns where it was saved. */
+  ipcMain.handle('leadsghr:zillow:export', async (event, input: unknown) => {
+    owner(event)
+    const { runId } = zillowScrapeStartSchema.parse(input)
+    const rows = store.agents(runId)
+    if (!rows.length) throw new Error('There are no agents to export yet.')
+    const folder = leadsGhrExportsDirectory()
+    await mkdir(folder, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const fileName = `zillow-agents-${stamp}.csv`
+    const filePath = join(folder, fileName)
+    await writeFile(filePath, zillowAgentsToCsv(rows))
+    return { fileName, filePath, count: rows.length }
+  })
+  ipcMain.handle('leadsghr:zillow:show-export', (event, input: unknown) => {
+    owner(event)
+    const filePath = String(input)
+    // Only files LeadsGhr wrote to its exports folder.
+    if (dirname(filePath) !== leadsGhrExportsDirectory() || !/^zillow-agents-[\w-]+\.csv$/.test(basename(filePath)))
+      throw new Error('Unexpected file')
+    shell.showItemInFolder(filePath)
   })
 }

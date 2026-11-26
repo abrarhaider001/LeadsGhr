@@ -49,7 +49,7 @@ import {
 import { EmailSendingPage } from './email-sending-page'
 import { ScraperExtensionPage } from './scraper-extension-page'
 import { ZillowMark } from './zillow-mark'
-import { ZillowPage, type ZillowStatus } from './zillow-page'
+import { ZillowPage, type ZillowStatus, type ZillowView } from './zillow-page'
 import { EmailTemplatesPage } from './email-templates-page'
 import { UpdateBanner, useAppVersion, useUpdateState } from './updates'
 import { LicenseScreen, LicenseSettingsPage, loadLicense } from './license-page'
@@ -138,7 +138,7 @@ export function LeadsGhrApp() {
   const downloadScraperRef = useRef<(() => void) | null>(null)
   const zillowActionRef = useRef<(() => void) | null>(null)
   const [zillowOpen, setZillowOpen] = useState(false)
-  const [zillowView, setZillowView] = useState<'overview' | 'setup'>('overview')
+  const [zillowView, setZillowView] = useState<ZillowView>('overview')
   const [crawlExport, setCrawlExport] = useState<{
     fileName: string
     filePath: string

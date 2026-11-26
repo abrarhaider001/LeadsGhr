@@ -65,11 +65,14 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
     ipcRenderer.invoke('leadsghr:scraper:sync', crawlRunIdSchema.parse(jobId)),
   openScraperFolder: () => ipcRenderer.invoke('leadsghr:scraper:open-folder'),
   listScraperJobs: () => ipcRenderer.invoke('leadsghr:scraper:list-jobs'),
-  launchZillow: () => ipcRenderer.invoke('leadsghr:zillow:launch'),
+  launchZillow: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:launch', input),
   closeZillow: () => ipcRenderer.invoke('leadsghr:zillow:close'),
   zillowStatus: () => ipcRenderer.invoke('leadsghr:zillow:status'),
   startZillowCoverage: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow-coverage:start', input),
   latestZillowCoverage: () => ipcRenderer.invoke('leadsghr:zillow-coverage:latest'),
+  zillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:agents', input),
+  exportZillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:export', input),
+  showZillowExport: (filePath: string) => ipcRenderer.invoke('leadsghr:zillow:show-export', filePath),
   onZillowStatus: (callback: (status: unknown) => void) => {
     const listener = (_event: unknown, status: unknown) => callback(status)
     ipcRenderer.on('leadsghr:zillow:status', listener)

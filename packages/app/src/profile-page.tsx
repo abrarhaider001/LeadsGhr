@@ -14,6 +14,8 @@ import {
   matchingSearchSpeed,
   minutesPerLocation,
   SEARCH_TIMING_LIMITS,
+  ZILLOW_TIMING_DEFAULTS,
+  ZILLOW_TIMING_LIMITS,
   SEARCH_TIMING_PRESETS,
   searchTimingFrom,
   searchTimingPreferences,
@@ -475,6 +477,8 @@ type PreferenceKey = Exclude<
   | 'searchLocationPauseSec'
   | 'searchBreakEvery'
   | 'searchBreakMinutes'
+  | 'zillowPagePauseSec'
+  | 'zillowLocationPauseSec'
 >
 
 const emailVerifyCheckOptions: { key: EmailVerifyCheckKey; title: string; detail: string }[] = [
@@ -613,7 +617,7 @@ const groups: {
   },
   {
     title: 'Zillow window',
-    description: 'Choose whether the Chrome window that opens Zillow is visible.',
+    description: 'Choose whether the Chrome window that opens Zillow is visible. The pauses are below.',
     options: [
       {
         key: 'zillowShowChrome',
@@ -733,6 +737,69 @@ function TimingField({
       />
       {unit && <em>{unit}</em>}
     </span>
+  )
+}
+
+/**
+ * Zillow timing (at the end of Preferences → Zillow): the pause between two results pages of a location and between
+ * two locations, used by Zillow Scraper (apps/desktop/src/zillow.ts). Longer pauses make Zillow's check page less
+ * likely; the lowest values cannot be set lower.
+ */
+function ZillowTimingSettings({
+  preferences,
+  onChange,
+}: {
+  preferences: DesktopPreferences
+  onChange(next: DesktopPreferences): void
+}) {
+  const rows: {
+    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec'
+    limit: readonly [number, number]
+    fallback: number
+    title: string
+    hint: string
+  }[] = [
+    {
+      key: 'zillowPagePauseSec',
+      limit: ZILLOW_TIMING_LIMITS.pagePauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
+      title: 'Pause between results pages',
+      hint: `After reading one page of agents, before Next page. ${ZILLOW_TIMING_LIMITS.pagePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.pagePauseSec[1]} seconds.`,
+    },
+    {
+      key: 'zillowLocationPauseSec',
+      limit: ZILLOW_TIMING_LIMITS.locationPauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
+      title: 'Pause between locations',
+      hint: `Before opening the next city, town, or ZIP code. ${ZILLOW_TIMING_LIMITS.locationPauseSec[0]} to ${ZILLOW_TIMING_LIMITS.locationPauseSec[1]} seconds.`,
+    },
+  ]
+  return (
+    <div className="la-timing">
+      <div className="la-timing-head">
+        <h2>Zillow timing</h2>
+        <p>
+          How long Zillow Scraper waits between pages. Each pause varies a little at random. Zillow shows its Press
+          &amp; Hold check page sooner when pages open quickly, and the scraper stops there.
+        </p>
+      </div>
+      {rows.map((row) => (
+        <div key={row.key} className="la-profile-option la-timing-row">
+          <span>
+            <strong>{row.title}</strong>
+            <small>{row.hint}</small>
+          </span>
+          <TimingField
+            value={preferences[row.key] ?? row.fallback}
+            limit={row.limit}
+            step={1}
+            unit="sec"
+            label={row.title}
+            onCommit={(next) => onChange({ ...preferences, [row.key]: next })}
+          />
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -1670,6 +1737,9 @@ export function ProfilePage({
                   ))}
                 {preferenceCategory === 'Search' && (
                   <SearchTimingSettings preferences={preferences} onChange={onPreferencesChange} />
+                )}
+                {preferenceCategory === 'Zillow' && (
+                  <ZillowTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
                 <p className="la-profile-note">Preference settings are saved on this computer.</p>
                 <p className="la-profile-save-status" role="status">

@@ -16,3 +16,70 @@ test('coverage is never reported as complete while locations are pending or inac
   // 999 of 1000 rounds down, never up to 100%.
   assert.match(describeZillowCoverage({ total: 1000, pending: 1, completed: 999, inaccessible: 0 }), /\(99\.9%\)/)
 })
+
+test('Zillow agent directory addresses drop the Census type word', async () => {
+  const { zillowAgentDirectoryUrl, zillowPlaceName } = await import('../src/zillow')
+  assert.equal(zillowPlaceName('Abbeville city'), 'Abbeville')
+  assert.equal(zillowPlaceName('Abanda CDP'), 'Abanda')
+  assert.equal(zillowPlaceName('Nashville-Davidson metropolitan government (balance)'), 'Nashville-Davidson')
+  assert.equal(zillowPlaceName('Lake of the Woods town'), 'Lake of the Woods')
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'AL', kind: 'place', name: 'Abbeville city' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/abbeville-al/',
+  )
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'FL', kind: 'place', name: 'St. Augustine city' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/st-augustine-fl/',
+  )
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'AL', kind: 'zip', name: '35116' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/35116/',
+  )
+})
+
+test('Zillow agent cards are read from their visible text', async () => {
+  const { parseZillowAgentCard } = await import('../src/zillow')
+  assert.deepEqual(
+    parseZillowAgentCard(
+      'Andy Johns\n5.0\nstars\n (33)\nLan Darty Real Estate and Development\n\n$12K - $605K price range\n\n25 sales last 12 months\n\n54 sales in Abbeville',
+      'https://www.zillow.com/profile/ajohns61',
+    ),
+    {
+      profileUrl: 'https://www.zillow.com/profile/ajohns61',
+      name: 'Andy Johns',
+      brokerage: 'Lan Darty Real Estate and Development',
+      team: false,
+      rating: 5,
+      reviews: 33,
+      priceRange: '$12K - $605K',
+      salesLast12Months: 25,
+      salesInLocation: 54,
+    },
+  )
+  const team = parseZillowAgentCard(
+    'Status:\nTEAM\n5.0\nstars\n (4)\nLaura Turner\nBackwater Realty Inc\n\n$11K - $664K team price range\n\n13 team sales last 12 months\n\n30 team sales in Abbeville',
+    'https://www.zillow.com/profile/claura1st',
+  )
+  assert.equal(team?.team, true)
+  assert.equal(team?.name, 'Laura Turner')
+  assert.equal(team?.brokerage, 'Backwater Realty Inc')
+  assert.equal(team?.priceRange, '$11K - $664K')
+  assert.equal(team?.salesLast12Months, 13)
+  assert.equal(team?.salesInLocation, 30)
+  const quiet = parseZillowAgentCard(
+    'Casey Bearden\nNo reviews\nLudlam - Silva Realty LLC\n\nNo recent price range\n\nNo sales last 12 months\n\n2 sales in Abbeville',
+    'https://www.zillow.com/profile/caseybearden5',
+  )
+  assert.equal(quiet?.rating, null)
+  assert.equal(quiet?.priceRange, '')
+  assert.equal(quiet?.salesLast12Months, 0)
+  assert.equal(parseZillowAgentCard('Connect with a local agent', 'https://www.zillow.com/agent-finder/'), null)
+})
+
+test('Zillow results pages are classified', async () => {
+  const { classifyZillowResultsPage } = await import('../src/zillow')
+  assert.equal(classifyZillowResultsPage("Sorry, we couldn't find anyone", 0), 'none')
+  assert.equal(classifyZillowResultsPage('Press & Hold to confirm you are a human', 0), 'check')
+  assert.equal(classifyZillowResultsPage('324 agents found', 15), 'agents')
+  assert.equal(classifyZillowResultsPage('', 0), 'unknown')
+})

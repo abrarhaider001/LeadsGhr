@@ -10005,3 +10005,71 @@ a {
 .la-zillow-back {
   align-self: flex-start;
 }
+/* Zillow Scraper progress (live while a run goes through its locations). */
+.la-zillow-progress {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ui-space-2-5);
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+}
+.la-zillow-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+}
+.la-zillow-progress-head b {
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-progress-head span {
+  color: var(--ui-color-text-muted);
+}
+.la-zillow-progress-bar {
+  height: var(--ui-space-1-5);
+  overflow: hidden;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+}
+.la-zillow-progress-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ui-color-primary);
+  transition: width 0.3s ease;
+}
+.la-zillow-progress.is-blocked .la-zillow-progress-head b,
+.la-zillow-progress.is-failed .la-zillow-progress-head b {
+  color: var(--ui-color-danger);
+}
+.la-zillow-progress-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--ui-space-2);
+  margin: 0;
+}
+.la-zillow-progress-stats div {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface-muted);
+}
+.la-zillow-progress-stats dt {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-xs);
+}
+.la-zillow-progress-stats dd {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+}
+/* Zillow results table: the New Search Locations pager under the table. */
+.la-zillow-pager {
+  flex: none;
+  padding-top: var(--ui-space-3);
+}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { SEARCH_SPEEDS, SEARCH_TIMING_LIMITS, SEARCH_TIMING_PRESETS } from './search-timing'
+import { ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
 
 export const leadSchema = z.object({
   id: z.string().optional(),
@@ -130,6 +131,17 @@ export const desktopPreferencesSchema = z.object({
   emailVerifyPaceMs: z.number().int().min(0).max(5000).default(400),
   /** Zillow Scraper: open Zillow in a visible Chrome window (off: Chrome runs in the background). */
   zillowShowChrome: z.boolean().default(true),
+  /** Zillow Scraper: pause between two results pages of a location, and between two locations (seconds, about). */
+  zillowPagePauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.pagePauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.pagePauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.pagePauseSec),
+  zillowLocationPauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.locationPauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.locationPauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.locationPauseSec),
   /** Download new LeadsGhr versions in the background (installed app only). Off: only show that one is available. */
   autoUpdate: z.boolean().default(true),
 })
@@ -177,6 +189,8 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   emailVerifyPerSession: 8,
   emailVerifyPaceMs: 400,
   zillowShowChrome: true,
+  zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
+  zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,
 }
 

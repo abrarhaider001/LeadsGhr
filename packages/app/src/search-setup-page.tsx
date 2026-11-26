@@ -25,7 +25,7 @@ const toggle = (items: string[], value: string) =>
   items.includes(value) ? items.filter((item) => item !== value) : [...items, value]
 const countPhrase = (count: number, singular: string) =>
   `${count} ${singular}${count === 1 ? '' : 's'}`
-const pageChoices = (page: number, total: number): (number | 'ellipsis')[] => {
+export const pageChoices = (page: number, total: number): (number | 'ellipsis')[] => {
   if (total <= 9) return Array.from({ length: total }, (_, index) => index + 1)
   const pages = new Set([
     1,

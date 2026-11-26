@@ -49,7 +49,7 @@ export function chromePath(): string {
   if (!installed) throw new Error('Google Chrome is not installed in a standard location')
   return installed
 }
-const wait = (ms: number, signal: AbortSignal) =>
+export const wait = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal.aborted) return reject(new Error('Search stopped'))
     const onAbort = () => {
@@ -71,7 +71,7 @@ async function checkRobots(url: string) {
     throw new Error('Google robots.txt disallows this search')
 }
 
-class Cdp {
+export class Cdp {
   private nextId = 0
   private pending = new Map<number, { resolve(value: any): void; reject(error: Error): void }>()
   constructor(private socket: WebSocket) {
