@@ -186,3 +186,24 @@ test('Zillow agent profiles are read from their summary block', async () => {
   assert.equal(empty.salesLast12Months, null)
   assert.equal(empty.phone, '')
 })
+
+test('Removed Zillow profile options are read as their nearest current option', async () => {
+  const { upgradeZillowProfileMode } = await import('../src/zillow')
+  const { desktopPreferencesSchema, defaultDesktopPreferences } = await import('../src/index')
+  const { applyPreferencesFile } = await import('../src/preferences-file')
+  assert.equal(upgradeZillowProfileMode('python'), 'python')
+  assert.equal(upgradeZillowProfileMode('after-each-page'), 'after-each-page')
+  assert.equal(upgradeZillowProfileMode('after-location'), 'after-each-page')
+  assert.equal(upgradeZillowProfileMode('desktop'), 'python')
+  assert.equal(upgradeZillowProfileMode('off'), 'python')
+  // A saved preferences file with a removed value still loads (it is not reset to the defaults).
+  const saved = desktopPreferencesSchema.parse({ ...defaultDesktopPreferences, zillowProfileMode: 'off', zillowProfileWorkers: 6 })
+  assert.equal(saved.zillowProfileMode, 'python')
+  assert.equal(saved.zillowProfileWorkers, 6)
+  // An exported settings file with a removed value imports as the nearest option.
+  const imported = applyPreferencesFile(
+    { app: 'LeadsGhr', kind: 'preferences', version: 1, exportedAt: '2026-11-29T00:00:00.000Z', preferences: { zillowProfileMode: 'after-location' } },
+    defaultDesktopPreferences,
+  )
+  assert.equal(imported.preferences.zillowProfileMode, 'after-each-page')
+})

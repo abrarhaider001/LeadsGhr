@@ -710,7 +710,7 @@ const groups: {
   },
   {
     title: 'Zillow profile workers',
-    description: 'The Chrome a terminal command opens to read agent profiles, a batch of Profile worker tabs at a time.',
+    description: 'With the Python script: its terminal and the Chrome it opens for each batch of profiles.',
     options: [
       {
         key: 'zillowProfileShowChrome',
@@ -721,7 +721,7 @@ const groups: {
         key: 'zillowProfileShowTerminal',
         title: 'Show the terminal that starts Chrome',
         detail:
-          'Each batch of profiles is opened by a PowerShell command, as if typed in a terminal. On: its window shows for a few seconds. Off: it runs hidden.',
+          'The Python script runs in a terminal window that shows each batch as it is read. Off: it runs hidden.',
       },
     ],
   },
@@ -878,14 +878,14 @@ function ZillowTimingSettings({
       limit: ZILLOW_TIMING_LIMITS.profilePauseSec,
       fallback: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
       title: 'Pause between profiles',
-      hint: `Before a tab opens the next agent's profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
+      hint: `Between two batches of the Python script, or before the extension opens the next profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
     },
     {
       key: 'zillowProfileWorkers',
       limit: ZILLOW_TIMING_LIMITS.profileWorkers,
       fallback: ZILLOW_TIMING_DEFAULTS.profileWorkers,
       title: 'Profile worker tabs',
-      hint: `With the Python script (or LeadsGhr's worker tabs): how many profiles each Chrome window opens at once (the batch size). Larger batches are faster, and Zillow is more likely to show its check page. ${ZILLOW_TIMING_LIMITS.profileWorkers[0]} to ${ZILLOW_TIMING_LIMITS.profileWorkers[1]}.`,
+      hint: `With the Python script: how many profiles each Chrome window opens at once (the batch size). Larger batches are faster, and Zillow is more likely to show its check page. ${ZILLOW_TIMING_LIMITS.profileWorkers[0]} to ${ZILLOW_TIMING_LIMITS.profileWorkers[1]}.`,
       unit: 'tabs',
     },
   ]
@@ -904,9 +904,8 @@ function ZillowTimingSettings({
           <small>
             Open each new agent's profile for the phone, email, office address, and the rest of its summary. With the
             Python script (installed with LeadsGhr Zillow; needs Python): the app runs it in a terminal, and it opens
-            Chrome with one batch of profiles at a time, reads them, closes Chrome, and opens the next. In LeadsGhr:
-            as each results page arrives, the app opens its own Chrome and reads the queued profiles in several tabs at
-            once. In the extension: in its tab, after each results page or after the location's last page. Or not at all.
+            Chrome with one batch of profiles at a time, reads them, closes Chrome, and opens the next. In the
+            extension: LeadsGhr Zillow opens each page's profiles one by one in its own tab, before the next page.
           </small>
         </span>
         <CustomSelect

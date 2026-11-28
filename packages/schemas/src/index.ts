@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SEARCH_SPEEDS, SEARCH_TIMING_LIMITS, SEARCH_TIMING_PRESETS } from './search-timing'
-import { ZILLOW_PROFILE_MODES, ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
+import { upgradeZillowProfileMode, ZILLOW_PROFILE_MODES, ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
 
 export const leadSchema = z.object({
   id: z.string().optional(),
@@ -149,7 +149,9 @@ export const desktopPreferencesSchema = z.object({
   zillowFieldAveragePrice: z.boolean().default(true),
   zillowFieldExperience: z.boolean().default(true),
   /** When LeadsGhr Zillow opens agents' profiles, and the pause between two profiles (seconds, about). */
-  zillowProfileMode: z.enum(ZILLOW_PROFILE_MODES).default('python'),
+  zillowProfileMode: z
+    .preprocess((value) => (value === undefined ? value : upgradeZillowProfileMode(value)), z.enum(ZILLOW_PROFILE_MODES))
+    .default('python'),
   /** Desktop profile workers: how many tabs read profiles at once, and whether their Chrome window is shown. */
   zillowProfileWorkers: z
     .number()

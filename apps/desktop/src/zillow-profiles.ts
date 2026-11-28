@@ -4,25 +4,22 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  classifyZillowResultsPage,
   parseZillowProfile,
   ZILLOW_TIMING_LIMITS,
-  zillowPauseMs,
   type ZillowAgentProfile,
   type ZillowProfilePage,
   type ZillowProfileWorkStatus,
 } from '@leadsghr/schemas'
-import { Cdp, chromePath } from './maps-scan'
+import { chromePath } from './maps-scan'
 import { leadsGhrDataDirectory, leadsGhrExtensionsDirectory } from './paths'
 
 /*
- * Zillow agent profiles read by the desktop app (profile mode "desktop"). As LeadsGhr Zillow saves each results page,
- * its agents are queued here. Profiles are read in batches of N (Preferences → Zillow → Profile worker tabs): the app
- * starts Chrome (shown, or in the background, Preferences → Zillow) with the batch's profile addresses on its command
- * line, so Chrome itself opens one tab per profile, with a kept profile in C:\LeadsGhr\data\zillow-chrome. Each tab is
- * read once it has loaded (parseZillowProfile), the profiles are saved, Chrome is closed, and after the pause between
- * profiles the next batch starts in a new Chrome. At Zillow's Press & Hold page the reading stops, that Chrome stays
- * open so the page can be seen, and the rest stay queued; nothing tries to get past the check. Nothing is filled in.
+ * Zillow agent profiles read with the Python script (profile mode "python"). As LeadsGhr Zillow saves each results
+ * page, its agents are queued here (and Read profiles in the results view queues a run's unread profiles). The queue
+ * is handed to the Python script installed with LeadsGhr Zillow, which opens Chrome with a batch of profiles at a
+ * time (Preferences → Zillow → Profile worker tabs), reads them, closes Chrome, and opens the next batch; the app saves
+ * each profile it reports. At Zillow's Press & Hold page the script stops and the rest stay queued; nothing tries to
+ * get past the check, and nothing is filled in or submitted.
  */
 
 type QueueItem = { runId: string; profileUrl: string; name: string; brokerage: string }
@@ -31,38 +28,7 @@ export type ProfileWorkerOptions = {
   showChrome: boolean
   showTerminal: boolean
   pauseSec: number
-  /** python: the LeadsGhr Zillow Python script reads the profiles; desktop: the app's own batches. */
-  mode: 'python' | 'desktop'
 }
-
-/** After Chrome has opened a batch's tabs, wait this long before connecting to read them (they load undisturbed);
- *  a tab still loading is read again RECHECK_MS later, up to READ_ATTEMPTS times. */
-const LOAD_WAIT_MS = 14_000
-const RECHECK_MS = 3000
-const READ_ATTEMPTS = 4
-
-/** Runs in the profile tab: the visible text and the contact links outside the footer. */
-const READ_PROFILE = `(() => ({
-  text: document.title + '\\n' + (document.body ? document.body.innerText.slice(0, 80000) : ''),
-  links: [...document.querySelectorAll('a[href]')]
-    .filter((link) => !link.closest('footer'))
-    .map((link) => ({ href: link.href, text: link.innerText }))
-    .filter((link) => /^(tel|mailto):/i.test(link.href) || /google\\.[a-z.]+\\/(maps)?\\/?\\?q=/i.test(link.href)),
-}))()`
-
-const wait = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(new Error('Stopped'))
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(new Error('Stopped'))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 
 export function createZillowProfileWorkers({
   options,
@@ -84,7 +50,6 @@ export function createZillowProfileWorkers({
   let state: ZillowProfileWorkStatus['state'] = 'idle'
   let message = ''
   let workers = 0
-  let chrome: { port: number; stop: AbortController } | null = null
   let starting: Promise<void> | null = null
 
   const status = (): ZillowProfileWorkStatus => ({ state, queued: queue.length, active, read, workers, message })
@@ -92,135 +57,6 @@ export function createZillowProfileWorkers({
     if (next.state) state = next.state
     if (next.message !== undefined) message = next.message
     onStatus()
-  }
-
-  /**
-   * Starts Chrome for a batch from a PowerShell terminal, with the owner's command (2026-11-27):
-   *   & "<chrome.exe>" --user-data-dir="C:\LeadsGhr\data\chrome-manual" --no-first-run --new-window "<profile>" ...
-   * plus a local reading connection (--remote-debugging-port), so the app can read the tabs once they have loaded.
-   * Chrome itself opens one tab per profile. The terminal window is shown or hidden as chosen in Preferences → Zillow
-   * (zillowProfileShowTerminal); it shows the command and stays open until that Chrome closes.
-   */
-  async function launch(settings: ProfileWorkerOptions, urls: string[]) {
-    const profile = join(leadsGhrDataDirectory(), 'chrome-manual')
-    await mkdir(profile, { recursive: true })
-    await rm(join(profile, 'DevToolsActivePort'), { force: true })
-    const quote = (value: string) => `"${value.replace(/"/g, '`"')}"`
-    const command = [
-      `& ${quote(chromePath())}`,
-      `--user-data-dir=${quote(profile)}`,
-      '--no-first-run',
-      '--new-window',
-      ...(settings.showChrome ? [] : ['--headless=new', '--disable-gpu']),
-      '--remote-debugging-address=127.0.0.1',
-      '--remote-debugging-port=0',
-      ...urls.map(quote),
-    ].join(' ')
-    // The batch's command goes into a small PowerShell script (no quoting through cmd), which a terminal runs. The
-    // terminal shows the command, starts Chrome, and stays open until that Chrome closes.
-    const scriptPath = join(app.getPath('temp'), 'leadsghr-zillow-profiles.ps1')
-    const watchProfile = profile.replace(/'/g, "''")
-    await writeFile(
-      scriptPath,
-      [
-        "$Host.UI.RawUI.WindowTitle = 'LeadsGhr Zillow'",
-        `Write-Host 'LeadsGhr Zillow: opening ${urls.length} agent profiles in Chrome' -ForegroundColor Green`,
-        `Write-Host ${quote(command).replace(/\$/g, '`$')}`,
-        command,
-        "Write-Host 'Chrome is open. This window closes when LeadsGhr has read the profiles and closed Chrome.'",
-        `while (Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*${watchProfile}*' }) { Start-Sleep -Seconds 2 }`,
-      ].join('\r\n'),
-      'utf8',
-    )
-    if (settings.showTerminal) {
-      // A visible PowerShell window of its own: "start" opens a new console, like opening a terminal yourself.
-      const child = spawn('cmd.exe', [`/c start "LeadsGhr Zillow" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${scriptPath}"`], {
-        windowsHide: true,
-        windowsVerbatimArguments: true,
-        detached: true,
-        stdio: 'ignore',
-      })
-      child.unref()
-    } else
-      spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
-        windowsHide: true,
-        detached: true,
-        stdio: 'ignore',
-      }).unref()
-    const stop = new AbortController()
-    let port = 0
-    for (let attempt = 0; attempt < 120 && !port; attempt++) {
-      try {
-        port = Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/)[0])
-      } catch {
-        /* Chrome is starting. */
-      }
-      if (!port) await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-    if (!port) throw new Error('Chrome did not start from the terminal (no local reading connection).')
-    chrome = { port, stop }
-  }
-
-  /** Closes the batch's Chrome (Chrome's own Close command) and waits until it has gone. */
-  async function closeChrome() {
-    const current = chrome
-    if (!current) return
-    chrome = null
-    current.stop.abort()
-    const base = `http://127.0.0.1:${current.port}`
-    try {
-      const version = (await fetch(`${base}/json/version`).then((response) => response.json())) as { webSocketDebuggerUrl: string }
-      const socket = new WebSocket(version.webSocketDebuggerUrl)
-      await new Promise<void>((resolve, reject) => {
-        socket.addEventListener('open', () => resolve(), { once: true })
-        socket.addEventListener('error', () => reject(new Error('closed')), { once: true })
-      })
-      socket.send(JSON.stringify({ id: 1, method: 'Browser.close' }))
-    } catch {
-      /* Already closed. */
-    }
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const alive = await fetch(`${base}/json/version`).then(() => true, () => false)
-      if (!alive) return
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-  }
-
-  /**
-   * Reads one profile tab that Chrome opened, once it has loaded: the app connects to the tab only now, reads it once
-   * (again a few seconds later if it is still loading), and disconnects. 'check' at Zillow's check page.
-   */
-  async function readTab(item: QueueItem, page: { webSocketDebuggerUrl: string }, signal: AbortSignal): Promise<ZillowAgentProfile | 'check'> {
-    for (let attempt = 0; ; attempt++) {
-      const socket = new WebSocket(page.webSocketDebuggerUrl)
-      await new Promise<void>((resolve, reject) => {
-        socket.addEventListener('open', () => resolve(), { once: true })
-        socket.addEventListener('error', () => reject(new Error('Could not connect to the profile tab')), { once: true })
-      })
-      const cdp = new Cdp(socket)
-      try {
-        const ready = await cdp.evaluate<string>('document.readyState').catch(() => 'loading')
-        if (ready === 'complete' || attempt >= READ_ATTEMPTS) {
-          const text = await cdp.evaluate<ZillowProfilePage>(READ_PROFILE).catch(() => ({ text: '', links: [] }))
-          return classifyZillowResultsPage(text.text, 0) === 'check' ? 'check' : parseZillowProfile(item.profileUrl, text, item)
-        }
-      } finally {
-        cdp.close()
-      }
-      await wait(RECHECK_MS, signal)
-    }
-  }
-
-  /** The tab Chrome opened for a profile address (the address may gain or lose a trailing slash or encoding). */
-  const sameProfile = (a: string, b: string) => {
-    const norm = (value: string) => {
-      try {
-        return decodeURIComponent(new URL(value).pathname).replace(/\/+$/, '').trim().toLowerCase()
-      } catch {
-        return value
-      }
-    }
-    return norm(a) === norm(b)
   }
 
   /** Set while the Python script runs: asks it to stop after its current batch. */
@@ -330,89 +166,12 @@ export function createZillowProfileWorkers({
     else update({ state: 'idle', message: `All queued profiles read (${read} this session).` })
   }
 
-  /**
-   * Reads the queue in batches of N (Preferences → Zillow → Profile worker tabs): start Chrome with the batch's
-   * profiles as tabs, read each tab, save, close Chrome, wait the pause between profiles, and start the next batch.
-   */
+  /** Reads the queued profiles with the Python script. */
   async function run() {
     const settings = await options()
     workers = Math.max(1, Math.min(ZILLOW_TIMING_LIMITS.profileWorkers[1], settings.workers))
-    if (settings.mode === 'python') {
-      update({ state: 'running' })
-      await runPython(settings)
-      return
-    }
-    update({ state: 'running', message: `Reading profiles in batches of ${workers}…` })
-    let batchNumber = 0
-    while (queue.length && state === 'running') {
-      const batch = queue.splice(0, workers)
-      for (const item of batch) queued.delete(item.profileUrl)
-      batchNumber++
-      active = batch.length
-      update({ message: `Batch ${batchNumber}: opening ${batch.map((item) => item.name).join(', ')}…` })
-      let blocked: QueueItem | null = null
-      try {
-        await launch(settings, batch.map((item) => item.profileUrl))
-        const signal = chrome!.stop.signal
-        // Wait for Chrome to list the batch's tabs.
-        let pages: { type: string; url: string; webSocketDebuggerUrl: string }[] = []
-        for (let attempt = 0; attempt < 40; attempt++) {
-          pages = ((await fetch(`http://127.0.0.1:${chrome!.port}/json/list`).then((response) => response.json()).catch(() => [])) as typeof pages).filter(
-            (page) => page.type === 'page',
-          )
-          if (batch.every((item) => pages.some((page) => sameProfile(page.url, item.profileUrl)))) break
-          await wait(500, signal)
-        }
-        // Let the tabs load undisturbed before connecting to read them.
-        update({ message: `Batch ${batchNumber}: ${batch.length} profiles open; reading them once they have loaded…` })
-        await wait(LOAD_WAIT_MS, signal)
-        const results = await Promise.all(
-          batch.map(async (item) => {
-            const page = pages.find((candidate) => sameProfile(candidate.url, item.profileUrl))
-            if (!page) return { item, result: null }
-            return { item, result: await readTab(item, page, signal).catch(() => null) }
-          }),
-        )
-        for (const { item, result } of results) {
-          if (result === 'check') blocked ??= item
-          else if (result) {
-            save(item.runId, result)
-            read++
-          }
-          // A profile that could not be read is skipped this time; it is queued again the next time profiles are read.
-        }
-        if (blocked) {
-          // The check page stays open in this Chrome so it can be seen; profiles not read in this batch go back first.
-          const unread = results.filter(({ result }) => result === 'check' || result === null).map(({ item }) => item)
-          queue.unshift(...unread)
-          for (const item of unread) queued.add(item.profileUrl)
-          active = 0
-          update({
-            state: 'blocked',
-            message: `Zillow showed its Press & Hold check page on ${blocked.name}'s profile. Profile reading stopped; ${queue.length} profiles stay queued. Read profiles later to continue.`,
-          })
-          return
-        }
-        await closeChrome()
-      } catch (error) {
-        await closeChrome()
-        if ((state as ZillowProfileWorkStatus['state']) === 'stopped') {
-          queue.unshift(...batch)
-          for (const item of batch) queued.add(item.profileUrl)
-          return
-        }
-        throw error
-      } finally {
-        active = 0
-        onStatus()
-      }
-      if (queue.length && state === 'running') {
-        const pause = zillowPauseMs(settings.pauseSec, ZILLOW_TIMING_LIMITS.profilePauseSec[0])
-        update({ message: `Batch ${batchNumber} read. Waiting about ${Math.round(pause / 1000)} seconds before the next ${Math.min(workers, queue.length)}…` })
-        await new Promise((resolve) => setTimeout(resolve, pause))
-      }
-    }
-    if (state === 'running') update({ state: 'idle', message: `All queued profiles read (${read} this session).` })
+    update({ state: 'running' })
+    await runPython(settings)
   }
 
   /** Starts the workers when they are not running (and not stopped at Zillow's check page). */
@@ -452,11 +211,9 @@ export function createZillowProfileWorkers({
       if (state === 'running' || state === 'blocked') update({ state: 'stopped', message: `Stopped. ${queue.length} profiles stay queued.` })
       // The Python script stops after its current batch.
       void stopPython?.()
-      chrome?.stop.abort()
-      void closeChrome()
     },
     close() {
-      void closeChrome()
+      void stopPython?.()
     },
   }
 }

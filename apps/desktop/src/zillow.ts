@@ -130,7 +130,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   const owner = (event: Electron.IpcMainInvokeEvent) => {
     if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
   }
-  // Profile mode "desktop": agents' profiles are read here, in the app's own Chrome with worker tabs.
+  // Profile mode "python": agents' profiles are read by the Python script installed with LeadsGhr Zillow.
   const profiles = createZillowProfileWorkers({
     options: async () => {
       const preferences = await readPreferences()
@@ -138,7 +138,6 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         workers: preferences.zillowProfileWorkers,
         showChrome: preferences.zillowProfileShowChrome,
         showTerminal: preferences.zillowProfileShowTerminal,
-        mode: preferences.zillowProfileMode === 'python' ? ('python' as const) : ('desktop' as const),
         pauseSec: preferences.zillowProfilePauseSec,
       }
     },
@@ -173,8 +172,8 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       if (imported.get(path) === result.updatedAt) continue
       if (result.cards.length) store.saveCards(job.runId, result.key, result.cards)
       if (result.profiles.length) store.saveProfiles(result.profiles)
-      // Profile mode "desktop": the agents of each saved page are queued for the app's profile workers at once.
-      if ((job.pacing.profileMode === 'desktop' || job.pacing.profileMode === 'python') && result.cards.length)
+      // Profile mode "python": the agents of each saved page are queued at once for the Python script.
+      if (job.pacing.profileMode === 'python' && result.cards.length)
         profiles.enqueue(job.runId, store.pendingProfiles(job.runId))
       if (result.complete) {
         if (result.outcome === 'agents')

@@ -1,3 +1,4 @@
+import { upgradeZillowProfileMode } from './zillow'
 import { desktopPreferencesSchema, type DesktopPreferences } from './index'
 
 /*
@@ -19,7 +20,11 @@ export const PREFERENCE_RENAMES: Readonly<Record<string, keyof DesktopPreference
 /** Converts an old value of a preference to its current form; return undefined to skip it. */
 export const PREFERENCE_VALUE_UPGRADES: Readonly<
   Partial<Record<keyof DesktopPreferences, (value: unknown) => unknown>>
-> = {}
+> = {
+  // Removed profile options (2026-11-29): the app's worker tabs and "off" become the Python script, and "after the
+  // location" becomes "after each page".
+  zillowProfileMode: upgradeZillowProfileMode,
+}
 
 /**
  * Preferences offered in "Choose what to export", grouped like Settings → Preferences.

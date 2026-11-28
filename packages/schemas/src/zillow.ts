@@ -23,19 +23,23 @@ export const ZILLOW_TIMING_LIMITS = {
 export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10, profileWorkers: 4 } as const
 
 /**
- * Who opens agents' profiles, and when. python: the Python script installed with LeadsGhr Zillow, run by the desktop
- * app in a terminal, opens Chrome with a batch of profiles at a time and reads them once loaded. desktop: the LeadsGhr desktop app, in its own Chrome with worker tabs, as soon
- * as each results page arrives (the extension only reads the results pages). after-each-page / after-location: the
- * extension, in its tab, after each results page or after the location's last page. off: only the results list.
+ * Who opens agents' profiles (owner's choice, 2026-11-29: these two only). python: the Python script installed with
+ * LeadsGhr Zillow, run by the desktop app in a terminal, opens Chrome with a batch of profiles at a time and reads
+ * them once loaded. after-each-page: the extension, in its own tab, after each results page.
  */
-export const ZILLOW_PROFILE_MODES = ['python', 'desktop', 'after-each-page', 'after-location', 'off'] as const
+export const ZILLOW_PROFILE_MODES = ['python', 'after-each-page'] as const
 export type ZillowProfileMode = (typeof ZILLOW_PROFILE_MODES)[number]
 export const ZILLOW_PROFILE_MODE_LABELS: Record<ZillowProfileMode, string> = {
   python: 'With the Python script (batches)',
-  desktop: 'In LeadsGhr, with worker tabs',
   'after-each-page': 'In the extension, after each page',
-  'after-location': "In the extension, after the location",
-  off: 'Do not open profiles',
+}
+/**
+ * Earlier versions also had "desktop" (the app's own worker tabs), "after-location", and "off". Saved preferences,
+ * settings files, and jobs that still hold them are read as their nearest current option.
+ */
+export function upgradeZillowProfileMode(value: unknown): ZillowProfileMode {
+  if (value === 'after-each-page' || value === 'after-location') return 'after-each-page'
+  return 'python'
 }
 
 /** A pause of about `seconds` (±25%, at least `lowest`), in milliseconds. */
@@ -275,7 +279,7 @@ const zillowTimingSchema = z.object({
     .min(ZILLOW_TIMING_LIMITS.locationPauseSec[0])
     .max(ZILLOW_TIMING_LIMITS.locationPauseSec[1]),
   // Jobs sent before agent profiles existed have neither: they read profiles after each page, 10 seconds apart.
-  profileMode: z.enum(ZILLOW_PROFILE_MODES).default('after-each-page'),
+  profileMode: z.preprocess((value) => (value === undefined ? value : upgradeZillowProfileMode(value)), z.enum(ZILLOW_PROFILE_MODES)).default('after-each-page'),
   profilePauseSec: z
     .number()
     .min(ZILLOW_TIMING_LIMITS.profilePauseSec[0])
