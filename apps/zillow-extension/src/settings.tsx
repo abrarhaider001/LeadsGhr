@@ -411,6 +411,8 @@ function Settings() {
             locations, and{' '}
             {job.pacing.profileMode === 'off'
               ? 'no agent profiles'
+              : job.pacing.profileMode === 'desktop'
+                ? 'agent profiles read by the LeadsGhr desktop app in its own worker tabs'
               : `${job.pacing.profilePauseSec} seconds between agent profiles (${job.pacing.profileMode === 'after-location' ? "after each location's last page" : 'after each results page'})`}{' '}
             (from LeadsGhr's Zillow timing when this job was sent). If Zillow shows its Press &amp; Hold page,
             LeadsGhr Zillow stops and keeps what it saved. Tip: run it in a Chrome profile kept for this.

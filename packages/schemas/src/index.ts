@@ -149,7 +149,17 @@ export const desktopPreferencesSchema = z.object({
   zillowFieldAveragePrice: z.boolean().default(true),
   zillowFieldExperience: z.boolean().default(true),
   /** When LeadsGhr Zillow opens agents' profiles, and the pause between two profiles (seconds, about). */
-  zillowProfileMode: z.enum(ZILLOW_PROFILE_MODES).default('after-each-page'),
+  zillowProfileMode: z.enum(ZILLOW_PROFILE_MODES).default('python'),
+  /** Desktop profile workers: how many tabs read profiles at once, and whether their Chrome window is shown. */
+  zillowProfileWorkers: z
+    .number()
+    .int()
+    .min(ZILLOW_TIMING_LIMITS.profileWorkers[0])
+    .max(ZILLOW_TIMING_LIMITS.profileWorkers[1])
+    .default(ZILLOW_TIMING_DEFAULTS.profileWorkers),
+  zillowProfileShowChrome: z.boolean().default(true),
+  /** Show the PowerShell window that starts Chrome for each batch of profiles. */
+  zillowProfileShowTerminal: z.boolean().default(true),
   zillowProfilePauseSec: z
     .number()
     .min(ZILLOW_TIMING_LIMITS.profilePauseSec[0])
@@ -227,7 +237,10 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   zillowFieldTotalSales: true,
   zillowFieldAveragePrice: true,
   zillowFieldExperience: true,
-  zillowProfileMode: 'after-each-page',
+  zillowProfileMode: 'python',
+  zillowProfileWorkers: ZILLOW_TIMING_DEFAULTS.profileWorkers,
+  zillowProfileShowChrome: true,
+  zillowProfileShowTerminal: true,
   zillowProfilePauseSec: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
   zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
   zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,

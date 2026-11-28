@@ -9,6 +9,8 @@ type ResultsBridge = {
   zillowAgents(input: { runId: string }): Promise<ZillowAgentRow[]>
   exportZillowAgents(input: { runId: string }): Promise<{ fileName: string; filePath: string; count: number }>
   showZillowExport(filePath: string): Promise<void>
+  startZillowProfiles(input: { runId: string }): Promise<unknown>
+  stopZillowProfiles(): Promise<unknown>
   openWebsite(url: string): Promise<void>
 }
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ResultsBridge> }).leadsGhrDesktop
@@ -85,7 +87,7 @@ export function ZillowResultsView({
   const live = progress?.runId === runId ? progress : null
 
   // Reload the agents when the run's counts change (each location saved).
-  const version = live ? `${live.checked}-${live.agents}-${live.state}` : ''
+  const version = live ? `${live.checked}-${live.agents}-${live.state}-${live.profiles?.read ?? 0}` : ''
   useEffect(() => {
     let active = true
     void bridge()
@@ -139,6 +141,18 @@ export function ZillowResultsView({
     : live
       ? `${live.message} ${live.checked.toLocaleString()} of ${live.total.toLocaleString()} locations checked · ${live.withAgents.toLocaleString()} with agents · ${live.noAgents.toLocaleString()} with no agents${live.inaccessible ? ` · ${live.inaccessible.toLocaleString()} inaccessible` : ''}.`
       : 'Agents saved in this run.'
+  // The app's profile workers (Preferences → Zillow → Read agent profiles: In LeadsGhr, with worker tabs).
+  const work = progress?.profiles
+  const missing = rows.filter((row) => !row.profile).length
+  const profileLine = work
+    ? work.state === 'running'
+      ? work.active || work.queued
+        ? `Profiles: ${work.read.toLocaleString()} read, ${work.active} open in ${work.workers} ${work.workers === 1 ? 'tab' : 'tabs'}, ${work.queued.toLocaleString()} waiting. ${work.message}`
+        : `Profiles: ${work.message}`
+      : work.message
+        ? `Profiles: ${work.message}`
+        : ''
+    : ''
 
   return (
     <section className="la-maps-results la-scraper-results">
@@ -161,6 +175,12 @@ export function ZillowResultsView({
         {!error && running && <span className="la-crawler-dot" />}
         {status}
       </p>
+      {profileLine ? (
+        <p className={`la-maps-scan-status${work?.state === 'blocked' ? ' la-scraper-error' : ''}`} aria-live="polite">
+          {work?.state === 'running' && <span className="la-crawler-dot" />}
+          {profileLine}
+        </p>
+      ) : null}
       {exported && (
         <div className="la-crawl-export-note">
           <span title={exported.filePath}>
@@ -187,6 +207,21 @@ export function ZillowResultsView({
             aria-label="Search the agents table"
           />
         </label>
+        {work?.state === 'running' ? (
+          <button type="button" className="la-scraper-action" onClick={() => void bridge()?.stopZillowProfiles?.()}>
+            Stop profiles
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="la-scraper-action"
+            disabled={!missing}
+            title="Open the agents' profiles that have not been read yet in the app's worker tabs"
+            onClick={() => void bridge()?.startZillowProfiles?.({ runId }).catch((failure) => setError(errorText(failure)))}
+          >
+            Read profiles{missing ? ` (${missing.toLocaleString()})` : ''}
+          </button>
+        )}
         <button type="button" className="la-scraper-action" disabled={!rows.length} onClick={() => void exportCsv()}>
           <Icon name="exports" size={15} /> Export CSV
         </button>

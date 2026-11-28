@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, app, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -21,11 +21,14 @@ import {
   type ZillowJob,
   type ZillowJobList,
   type ZillowJobSummary,
+  type ZillowProfileWorkStatus,
+  zillowProfileRunSchema,
   type ZillowScrapeProgress,
 } from '@leadsghr/schemas'
 import { desktopHttp } from './adapters'
 import { leadsGhrExtensionsDirectory } from './paths'
 import type { createZillowCoverageStore } from './zillow-coverage'
+import { createZillowProfileWorkers } from './zillow-profiles'
 
 /*
  * The desktop side of Zillow Scraper. The browsing happens in the LeadsGhr Zillow Chrome extension
@@ -57,7 +60,13 @@ const zillowFolder = () => join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow'
 const dataFolder = () => join(zillowFolder(), 'data')
 
 let progress: ZillowScrapeProgress | null = null
-const status = (): ZillowStatus => ({ open: false, visible: false, startedAt: null, progress })
+let profileStatus: (() => ZillowProfileWorkStatus) | null = null
+const status = (): ZillowStatus => ({
+  open: false,
+  visible: false,
+  startedAt: null,
+  progress: progress ? { ...progress, profiles: profileStatus?.() } : null,
+})
 
 function broadcast() {
   for (const window of BrowserWindow.getAllWindows())
@@ -121,6 +130,25 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   const owner = (event: Electron.IpcMainInvokeEvent) => {
     if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
   }
+  // Profile mode "desktop": agents' profiles are read here, in the app's own Chrome with worker tabs.
+  const profiles = createZillowProfileWorkers({
+    options: async () => {
+      const preferences = await readPreferences()
+      return {
+        workers: preferences.zillowProfileWorkers,
+        showChrome: preferences.zillowProfileShowChrome,
+        showTerminal: preferences.zillowProfileShowTerminal,
+        mode: preferences.zillowProfileMode === 'python' ? ('python' as const) : ('desktop' as const),
+        pauseSec: preferences.zillowProfilePauseSec,
+      }
+    },
+    isRead: (profileUrl) => store.hasProfile(profileUrl),
+    save: (_runId, profile) => store.saveProfiles([profile]),
+    onStatus: () => broadcast(),
+  })
+  profileStatus = profiles.status
+  app.on('before-quit', () => profiles.close())
+
   /** Result files already imported (path → updatedAt), so a file is imported again only when it changed. */
   const imported = new Map<string, string>()
 
@@ -145,6 +173,9 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       if (imported.get(path) === result.updatedAt) continue
       if (result.cards.length) store.saveCards(job.runId, result.key, result.cards)
       if (result.profiles.length) store.saveProfiles(result.profiles)
+      // Profile mode "desktop": the agents of each saved page are queued for the app's profile workers at once.
+      if ((job.pacing.profileMode === 'desktop' || job.pacing.profileMode === 'python') && result.cards.length)
+        profiles.enqueue(job.runId, store.pendingProfiles(job.runId))
       if (result.complete) {
         if (result.outcome === 'agents')
           store.mark(
@@ -266,6 +297,19 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       })
     }
     return summaries
+  })
+  /** Reads the profiles of a run's agents that have none yet (also after a stop or Zillow's check page). */
+  ipcMain.handle('leadsghr:zillow:profiles:start', (event, input: unknown) => {
+    owner(event)
+    const { runId } = zillowProfileRunSchema.parse(input)
+    profiles.resume()
+    profiles.enqueue(runId, store.pendingProfiles(runId))
+    return status()
+  })
+  ipcMain.handle('leadsghr:zillow:profiles:stop', (event) => {
+    owner(event)
+    profiles.stop()
+    return status()
   })
   ipcMain.handle('leadsghr:zillow:status', async (event) => {
     owner(event)

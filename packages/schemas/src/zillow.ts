@@ -17,18 +17,24 @@ export const ZILLOW_TIMING_LIMITS = {
   pagePauseSec: [10, 120],
   locationPauseSec: [15, 300],
   profilePauseSec: [5, 120],
+  /** Profile tabs the desktop app reads at the same time (its own Chrome). */
+  profileWorkers: [1, 8],
 } as const
-export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10 } as const
+export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10, profileWorkers: 4 } as const
 
 /**
- * When LeadsGhr Zillow opens agents' profiles: after each results page (that page's agents, one by one, before the
- * next page), after the location's last results page, or never (only the results list is read).
+ * Who opens agents' profiles, and when. python: the Python script installed with LeadsGhr Zillow, run by the desktop
+ * app in a terminal, opens Chrome with a batch of profiles at a time and reads them once loaded. desktop: the LeadsGhr desktop app, in its own Chrome with worker tabs, as soon
+ * as each results page arrives (the extension only reads the results pages). after-each-page / after-location: the
+ * extension, in its tab, after each results page or after the location's last page. off: only the results list.
  */
-export const ZILLOW_PROFILE_MODES = ['after-each-page', 'after-location', 'off'] as const
+export const ZILLOW_PROFILE_MODES = ['python', 'desktop', 'after-each-page', 'after-location', 'off'] as const
 export type ZillowProfileMode = (typeof ZILLOW_PROFILE_MODES)[number]
 export const ZILLOW_PROFILE_MODE_LABELS: Record<ZillowProfileMode, string> = {
-  'after-each-page': 'After each results page',
-  'after-location': "After the location's last page",
+  python: 'With the Python script (batches)',
+  desktop: 'In LeadsGhr, with worker tabs',
+  'after-each-page': 'In the extension, after each page',
+  'after-location': "In the extension, after the location",
   off: 'Do not open profiles',
 }
 
@@ -226,6 +232,8 @@ export type ZillowScrapeProgress = {
   cardsRead: number
   /** Different agents saved so far in this run. */
   agents: number
+  /** Profile reading in the desktop app's worker tabs (profile mode "desktop"). */
+  profiles?: ZillowProfileWorkStatus
   current: string
   message: string
 }
@@ -487,3 +495,17 @@ export function parseZillowProfile(
     readAt,
   }
 }
+
+/** The desktop app's profile workers: its own Chrome with N tabs reading queued agent profiles. */
+export type ZillowProfileWorkStatus = {
+  state: 'idle' | 'running' | 'blocked' | 'stopped'
+  /** Profiles waiting in the queue, being read now, and read since the workers started. */
+  queued: number
+  active: number
+  read: number
+  workers: number
+  message: string
+}
+
+/** The run whose profiles the desktop app should read now. */
+export const zillowProfileRunSchema = z.object({ runId: z.string().uuid() })

@@ -161,6 +161,7 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
 
   // Profiles already read in this job (an agent listed in several locations is read once).
   const profilesDone = await readProfilesDone(job.id)
+  // "desktop": the LeadsGhr desktop app reads the profiles in its own worker tabs; this extension reads only the list.
   const profileMode = job.pacing.profileMode ?? 'after-each-page'
   const profilePause = job.pacing.profilePauseSec ?? 10
 

@@ -484,6 +484,7 @@ type PreferenceKey = Exclude<
   | 'zillowPagePauseSec'
   | 'zillowLocationPauseSec'
   | 'zillowProfilePauseSec'
+  | 'zillowProfileWorkers'
   | 'zillowProfileMode'
 >
 
@@ -708,6 +709,23 @@ const groups: {
     ],
   },
   {
+    title: 'Zillow profile workers',
+    description: 'The Chrome a terminal command opens to read agent profiles, a batch of Profile worker tabs at a time.',
+    options: [
+      {
+        key: 'zillowProfileShowChrome',
+        title: 'Show Chrome while reading profiles',
+        detail: 'Watch the worker tabs in a Chrome window. Turn off to read profiles in the background.',
+      },
+      {
+        key: 'zillowProfileShowTerminal',
+        title: 'Show the terminal that starts Chrome',
+        detail:
+          'Each batch of profiles is opened by a PowerShell command, as if typed in a terminal. On: its window shows for a few seconds. Off: it runs hidden.',
+      },
+    ],
+  },
+  {
     title: 'Automatic updates',
     description:
       'Applies to the installed app. A downloaded update installs when you restart or close LeadsGhr.',
@@ -834,11 +852,12 @@ function ZillowTimingSettings({
   onChange(next: DesktopPreferences): void
 }) {
   const rows: {
-    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec' | 'zillowProfilePauseSec'
+    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec' | 'zillowProfilePauseSec' | 'zillowProfileWorkers'
     limit: readonly [number, number]
     fallback: number
     title: string
     hint: string
+    unit?: string
   }[] = [
     {
       key: 'zillowPagePauseSec',
@@ -859,7 +878,15 @@ function ZillowTimingSettings({
       limit: ZILLOW_TIMING_LIMITS.profilePauseSec,
       fallback: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
       title: 'Pause between profiles',
-      hint: `Before opening the next agent's profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
+      hint: `Before a tab opens the next agent's profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
+    },
+    {
+      key: 'zillowProfileWorkers',
+      limit: ZILLOW_TIMING_LIMITS.profileWorkers,
+      fallback: ZILLOW_TIMING_DEFAULTS.profileWorkers,
+      title: 'Profile worker tabs',
+      hint: `With the Python script (or LeadsGhr's worker tabs): how many profiles each Chrome window opens at once (the batch size). Larger batches are faster, and Zillow is more likely to show its check page. ${ZILLOW_TIMING_LIMITS.profileWorkers[0]} to ${ZILLOW_TIMING_LIMITS.profileWorkers[1]}.`,
+      unit: 'tabs',
     },
   ]
   return (
@@ -875,9 +902,11 @@ function ZillowTimingSettings({
         <span>
           <strong>Read agent profiles</strong>
           <small>
-            Open each new agent's profile for the phone, email, office address, and the rest of its summary: after each
-            results page (that page's agents one by one, then the next page), after the location's last page, or not at
-            all.
+            Open each new agent's profile for the phone, email, office address, and the rest of its summary. With the
+            Python script (installed with LeadsGhr Zillow; needs Python): the app runs it in a terminal, and it opens
+            Chrome with one batch of profiles at a time, reads them, closes Chrome, and opens the next. In LeadsGhr:
+            as each results page arrives, the app opens its own Chrome and reads the queued profiles in several tabs at
+            once. In the extension: in its tab, after each results page or after the location's last page. Or not at all.
           </small>
         </span>
         <CustomSelect
@@ -897,7 +926,7 @@ function ZillowTimingSettings({
             value={preferences[row.key] ?? row.fallback}
             limit={row.limit}
             step={1}
-            unit="sec"
+            unit={row.unit ?? 'sec'}
             label={row.title}
             onCommit={(next) => onChange({ ...preferences, [row.key]: next })}
           />
@@ -1314,7 +1343,7 @@ const groupCategory = (title: string): PreferenceCategory =>
     ? 'Crawler'
     : title === 'Automatic updates'
       ? 'Updates'
-      : title === 'Zillow result fields'
+      : title === 'Zillow result fields' || title === 'Zillow profile workers'
         ? 'Zillow'
         : 'Search'
 

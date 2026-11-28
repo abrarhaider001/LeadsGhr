@@ -153,6 +153,23 @@ export function createZillowCoverageStore(db: Database.Database) {
     })()
   }
 
+  /** A run's agents whose profile has not been read yet, in the order they were found. */
+  function pendingProfiles(runId: string): { profileUrl: string; name: string; brokerage: string }[] {
+    return db
+      .prepare(
+        `SELECT a.profile_url AS profileUrl, a.name, a.brokerage
+         FROM zillow_agent_locations l JOIN zillow_agents a ON a.id = l.agent_id
+         WHERE l.run_id = ? AND a.profile_json IS NULL
+         GROUP BY a.id ORDER BY MIN(l.rowid)`,
+      )
+      .all(runId) as { profileUrl: string; name: string; brokerage: string }[]
+  }
+
+  /** Whether an agent's profile has been read (by its profile link). */
+  function hasProfile(profileUrl: string): boolean {
+    return Boolean(db.prepare('SELECT 1 FROM zillow_agents WHERE profile_url = ? AND profile_json IS NOT NULL').get(profileUrl))
+  }
+
   /** Different agents seen in a run. */
   function agentCount(runId: string): number {
     return (
@@ -210,7 +227,7 @@ export function createZillowCoverageStore(db: Database.Database) {
     }))
   }
 
-  return { start, summary, latest, mark, pending, saveCards, saveProfiles, agentCount, agents }
+  return { start, summary, latest, mark, pending, saveCards, saveProfiles, pendingProfiles, hasProfile, agentCount, agents }
 }
 
 export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowCoverageStore>) {

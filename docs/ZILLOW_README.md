@@ -37,6 +37,19 @@
 
 **Not built yet:** the agent's website and social links from the profile; a **Download extension ZIP** button in the app (build it from source for now).
 
+## Reading agent profiles with the Python script (default)
+
+Preferences → Zillow → **Read agent profiles** chooses who opens each agent's profile:
+
+| Option | What happens |
+| --- | --- |
+| **With the Python script (batches)** (default, `python`) | The desktop app runs `leadsghr_zillow_profiles.py`, installed with LeadsGhr Zillow in `C:\LeadsGhr\extensions\leadsghr-zillow\python\` (from `apps/zillow-extension/public/python/`). Needs Python 3 on the computer (only its standard library is used). |
+| **In LeadsGhr, with worker tabs** (`desktop`) | The app opens Chrome itself in batches. In testing Zillow showed its check page on the second batch. |
+| **In the extension, after each page / after the location** | LeadsGhr Zillow opens the profiles in its own tab. |
+| **Do not open profiles** (`off`) | Only the results list is read. |
+
+How the Python script works: as LeadsGhr Zillow saves each results page, the app queues those agents (each profile once; agents already read are skipped), and **Read profiles** in the results view queues a run's unread profiles. The app writes a job file (the profiles, the batch size = **Profile worker tabs**, the **Pause between profiles**, whether Chrome is shown) to `%TEMP%\leadsghr-zillow-python\job.json` and runs `python -u leadsghr_zillow_profiles.py job.json`, in its own visible terminal window or hidden (**Show the terminal that starts Chrome**). For each batch the script starts Chrome with the batch's profile links on its command line and the profile folder `C:\LeadsGhr\data\chrome-python`, waits about 14 seconds for the tabs to load, reads each tab once (its text and the contact links outside the footer, through Chrome's local DevTools connection), writes one JSON line per profile to `results.jsonl`, closes Chrome, waits the pause, and starts the next batch. The app follows that file and saves each profile with `parseZillowProfile`, so the table fills in as the script goes. At Zillow's Press & Hold page the script writes a `check` line, leaves that Chrome open, and stops; the unread profiles stay queued (**Read profiles** continues). **Stop profiles** asks the script to stop after its current batch (a `stop` file). In testing (2026-11-29) it read Abbeville's profiles 4 at a time with no check page.
+
 ## Files (the data folder)
 
 `C:\LeadsGhr\extensions\leadsghr-zillow\data\` (kept by every rebuild):
