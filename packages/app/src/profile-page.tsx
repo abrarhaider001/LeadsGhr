@@ -890,48 +890,48 @@ function ZillowTimingSettings({
     },
   ]
   return (
-    <div className="la-timing">
-      <div className="la-timing-head">
+    // Laid out like the other preference groups (title, description, and a bordered list of options).
+    <section className="la-profile-preference-group">
+      <div>
         <h2>Zillow timing</h2>
         <p>
           How long Zillow Scraper waits between pages. Each pause varies a little at random. Zillow shows its Press
           &amp; Hold check page sooner when pages open quickly, and the scraper stops there.
         </p>
       </div>
-      <div className="la-profile-option la-timing-row">
-        <span>
-          <strong>Read agent profiles</strong>
-          <small>
-            Open each new agent's profile for the phone, email, office address, and the rest of its summary. With the
-            Python script (installed with LeadsGhr Zillow; needs Python): the app runs it in a terminal, and it opens
-            Chrome with one batch of profiles at a time, reads them, closes Chrome, and opens the next. In the
-            extension: LeadsGhr Zillow opens each page's profiles one by one in its own tab, before the next page.
-          </small>
-        </span>
-        <CustomSelect
-          label="Read agent profiles"
-          value={preferences.zillowProfileMode ?? 'after-each-page'}
-          onChange={(value) => onChange({ ...preferences, zillowProfileMode: value as ZillowProfileMode })}
-          options={ZILLOW_PROFILE_MODES.map((mode) => ({ value: mode, label: ZILLOW_PROFILE_MODE_LABELS[mode] }))}
-        />
-      </div>
-      {rows.map((row) => (
-        <div key={row.key} className="la-profile-option la-timing-row">
+      <div className="la-profile-option-list">
+        <div className="la-profile-option la-timing-row">
           <span>
-            <strong>{row.title}</strong>
-            <small>{row.hint}</small>
+            <strong>Read agent profiles</strong>
+            <small>
+              Open each new agent's profile for phone, email, address, and sales.
+          </small>
           </span>
-          <TimingField
-            value={preferences[row.key] ?? row.fallback}
-            limit={row.limit}
-            step={1}
-            unit={row.unit ?? 'sec'}
-            label={row.title}
-            onCommit={(next) => onChange({ ...preferences, [row.key]: next })}
+          <CustomSelect
+            label="Read agent profiles"
+            value={preferences.zillowProfileMode ?? 'after-each-page'}
+            onChange={(value) => onChange({ ...preferences, zillowProfileMode: value as ZillowProfileMode })}
+            options={ZILLOW_PROFILE_MODES.map((mode) => ({ value: mode, label: ZILLOW_PROFILE_MODE_LABELS[mode] }))}
           />
         </div>
-      ))}
-    </div>
+        {rows.map((row) => (
+          <div key={row.key} className="la-profile-option la-timing-row">
+            <span>
+              <strong>{row.title}</strong>
+              <small>{row.hint}</small>
+            </span>
+            <TimingField
+              value={preferences[row.key] ?? row.fallback}
+              limit={row.limit}
+              step={1}
+              unit={row.unit ?? 'sec'}
+              label={row.title}
+              onCommit={(next) => onChange({ ...preferences, [row.key]: next })}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -1337,6 +1337,9 @@ const chevronIcon = (
     <path d="m9 18 6-6-6-6" />
   </svg>
 )
+/** Groups shown at the end of their category, after its timing settings (owner's choice, 2026-11-29). */
+const LAST_GROUPS = ['Zillow result fields']
+
 const groupCategory = (title: string): PreferenceCategory =>
   title === 'Crawler'
     ? 'Crawler'
@@ -1391,6 +1394,38 @@ export function ProfilePage({
       setAccountMessage('Could not save profile details.')
     }
   }
+
+  /** One group of checkbox preferences (a card with its title, description, and options). */
+  const renderGroup = (group: (typeof groups)[number]) => (
+    <section className="la-profile-preference-group" key={group.title}>
+      <div>
+        <h2>{group.title}</h2>
+        <p>{group.description}</p>
+      </div>
+      <div className="la-profile-option-list">
+        {group.options.map((option) => (
+          <label className="la-profile-option" key={option.key}>
+            <span>
+              <strong>{option.title}</strong>
+              <small>{option.detail}</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={preferences[option.key]}
+              onChange={(event) =>
+                onPreferencesChange({
+                  ...preferences,
+                  [option.key]: event.target.checked,
+                })
+              }
+              aria-label={option.title}
+            />
+          </label>
+        ))}
+      </div>
+    </section>
+  )
+
   return (
     <div className="la-profile">
       {section === 'account' ? (
@@ -1837,42 +1872,17 @@ export function ProfilePage({
                 )}
                 {preferenceCategory === 'Updates' && <UpdatesPanel state={updateState} />}
                 {groups
-                  .filter((group) => groupCategory(group.title) === preferenceCategory)
-                  .map((group) => (
-                    <section className="la-profile-preference-group" key={group.title}>
-                      <div>
-                        <h2>{group.title}</h2>
-                        <p>{group.description}</p>
-                      </div>
-                      <div className="la-profile-option-list">
-                        {group.options.map((option) => (
-                          <label className="la-profile-option" key={option.key}>
-                            <span>
-                              <strong>{option.title}</strong>
-                              <small>{option.detail}</small>
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={preferences[option.key]}
-                              onChange={(event) =>
-                                onPreferencesChange({
-                                  ...preferences,
-                                  [option.key]: event.target.checked,
-                                })
-                              }
-                              aria-label={option.title}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                  .filter((group) => groupCategory(group.title) === preferenceCategory && !LAST_GROUPS.includes(group.title))
+                  .map(renderGroup)}
                 {preferenceCategory === 'Search' && (
                   <SearchTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
                 {preferenceCategory === 'Zillow' && (
                   <ZillowTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
+                {groups
+                  .filter((group) => groupCategory(group.title) === preferenceCategory && LAST_GROUPS.includes(group.title))
+                  .map(renderGroup)}
                 <p className="la-profile-note">Preference settings are saved on this computer.</p>
                 <p className="la-profile-save-status" role="status">
                   {saveMessage}

@@ -9,6 +9,8 @@ import { ExtensionInstallSteps } from './extension-install-steps'
 export type ZillowView = 'overview' | 'setup' | 'results'
 
 export type ZillowStatus = {
+  /** Changes whenever saved agents or profiles change (the results table reloads). */
+  revision?: number
   open: boolean
   visible: boolean
   startedAt: string | null
@@ -215,6 +217,7 @@ export function ZillowPage({
       <ZillowResultsView
         runId={resultsRunId}
         progress={status.progress ?? null}
+        revision={status.revision ?? 0}
         preferences={preferences}
         onBack={() => show('overview')}
       />

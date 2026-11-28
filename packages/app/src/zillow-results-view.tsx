@@ -69,11 +69,14 @@ const errorText = (error: unknown) =>
 export function ZillowResultsView({
   runId,
   progress,
+  revision = 0,
   preferences,
   onBack,
 }: {
   runId: string
   progress: ZillowScrapeProgress | null
+  /** Changes whenever saved agents or profiles change: the table reloads. */
+  revision?: number
   /** The result field preferences decide which columns are shown. */
   preferences?: DesktopPreferences
   onBack(): void
@@ -87,7 +90,8 @@ export function ZillowResultsView({
   const live = progress?.runId === runId ? progress : null
 
   // Reload the agents when the run's counts change (each location saved).
-  const version = live ? `${live.checked}-${live.agents}-${live.state}-${live.profiles?.read ?? 0}` : ''
+  // Reload when anything saved changes (agents, profiles from the extension or the Python script), or the run's state.
+  const version = `${revision}-${live ? `${live.checked}-${live.agents}-${live.state}` : ''}`
   useEffect(() => {
     let active = true
     void bridge()

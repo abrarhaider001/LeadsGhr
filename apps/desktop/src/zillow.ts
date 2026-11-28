@@ -50,6 +50,8 @@ type CoverageStore = ReturnType<typeof createZillowCoverageStore>
 
 /** open/visible/startedAt keep the page's shape; the browsing happens in the extension, not in a Chrome of this app. */
 export type ZillowStatus = {
+  /** Changes whenever saved agents or profiles change. */
+  revision: number
   open: boolean
   visible: boolean
   startedAt: string | null
@@ -61,10 +63,14 @@ const dataFolder = () => join(zillowFolder(), 'data')
 
 let progress: ZillowScrapeProgress | null = null
 let profileStatus: (() => ZillowProfileWorkStatus) | null = null
+/** Goes up whenever agents or profiles are saved (from the extension's files or the Python script), so an open
+ *  results table reloads at once, whichever job it shows. */
+let revision = 0
 const status = (): ZillowStatus => ({
   open: false,
   visible: false,
   startedAt: null,
+  revision,
   progress: progress ? { ...progress, profiles: profileStatus?.() } : null,
 })
 
@@ -142,7 +148,10 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       }
     },
     isRead: (profileUrl) => store.hasProfile(profileUrl),
-    save: (_runId, profile) => store.saveProfiles([profile]),
+    save: (_runId, profile) => {
+      store.saveProfiles([profile])
+      revision++
+    },
     onStatus: () => broadcast(),
   })
   profileStatus = profiles.status
@@ -187,6 +196,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         else store.mark(job.runId, result.key, 'inaccessible', 'The page showed neither agents nor a no-results message')
       }
       imported.set(path, result.updatedAt)
+      revision++
     }
     const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
     const after = store.summary(job.runId)!
