@@ -35,9 +35,10 @@ pnpm run dev
 For the Chrome extensions without a key, also build them, then press **Reload** in `chrome://extensions`:
 
 ```
-pnpm run build:extension
-pnpm run build:mailer-extension
+pnpm run build:extensions
 ```
+
+(`build:extensions` builds all four: Tracker, Mailer, Scraper, and Zillow; each also has its own `build:*-extension` script.)
 
 **Run locally with license keys** (`production`). Change the line in `.env` to:
 
@@ -54,8 +55,7 @@ pnpm run dev
 For the Chrome extensions with a key, also build them, then press **Reload**:
 
 ```
-pnpm run build:extension
-pnpm run build:mailer-extension
+pnpm run build:extensions
 ```
 
 In `production`, the license screen appears after the splash only when this computer has no active license yet. Once a key is activated (stored in `C:\LeadsGhr\data\license.bin`), LeadsGhr opens straight into the workspace, and **Settings → License** shows the key.
@@ -167,7 +167,7 @@ Profile > Preferences controls whether Crawl Results shows public Google Maps bu
 
 **Search sources:** Settings → Preferences → Search → Search sources has **Show Google Maps listings** (on by default) and **Show Google Search business listings** (off by default). With both on, each location is searched on Google Maps first, then on Google Search's business list (the **More businesses** page, with the pages and pauses set in **Search timing**), and both appear in one table; a business found in both is one row with the source **Maps + Google Search**. Google's robots.txt disallows `/search`; reading this one page is an owner-approved exception (AGENTS.md, rule 5). Google often answers automated Google Search reads with its "unusual traffic" check page; the search then stops with a message and does not try to get past it. Crawl Results has a **search box** that filters the table by name, website, phone, place, address, source, or email, and a **Source** column (Maps, Google Search, Maps + Google Search, and "+ website" once the website was checked). The Maps search scrolls the result list with the mouse wheel and stops at Maps' own "end of the list" message, so it reads the whole list.
 
-**Zillow Scraper:** **Zillow Scraper** in the sidebar (Discovery tools) lets you choose U.S. states and their cities, towns, and ZIP codes; **Start** sends them as a job to **LeadsGhr Zillow**, a Chrome extension (`apps/zillow-extension`, built with `pnpm build:zillow-extension`, its own `zillow` license slot) that opens each location's public Zillow agent list in your own Chrome, pages through it with polite pauses, and saves the agents through its data folder. The desktop app imports them into a results table like New Search's, with search and **Export CSV**. It stops at Zillow's check page. **Settings → Preferences → Zillow** sets the pauses between results pages (default 20 seconds) and between locations (default 30 seconds). Each agent's profile is opened once (after each results page, by default) for the phone numbers, email, office address, and sales summary; empty fields show as -. See [Zillow Scraper](docs/ZILLOW_README.md).
+**Zillow Scraper:** **Zillow Scraper** in the sidebar (Discovery tools) lets you choose U.S. states and their cities, towns, and ZIP codes; **Start** sends them as a job to **LeadsGhr Zillow**, a Chrome extension (`apps/zillow-extension`, bundled with the installer and installed with **Install LeadsGhr Zillow** on the Zillow Scraper page, or built with `pnpm build:zillow-extension` in development; its own `zillow` license slot) that opens each location's public Zillow agent list in your own Chrome, pages through it with polite pauses, and saves the agents through its data folder. The desktop app imports them into a results table like New Search's, with search and **Export CSV**. It stops at Zillow's check page. **Settings → Preferences → Zillow** sets the pauses between results pages (default 20 seconds) and between locations (default 30 seconds). Each agent's profile is opened once (after each results page, by default) for the phone numbers, email, office address, and sales summary; empty fields show as -. The default way to read profiles runs a Python script, so it needs Python 3 installed. See [Zillow Scraper](docs/ZILLOW_README.md).
 
 **Search timing:** at the end of Settings → Preferences → Search, **Search timing** sets how long Google searches wait between steps, for **LeadsGhr Scraper** and the Google Search business list. Pick a **Speed** preset (**Careful**, **Normal** (default), **Faster**; changing any pause picks **Custom**), or set each pause: on each listing (0.5–10 s; the Scraper reads the list one business at a time), before loading more (1.5–10 s), after **More places** (2–15 s), loads per page (3–30), a random pause before the next page between two values (3–60 s), pages per location (1–5), the pause between locations (30–600 s), and a longer break every few locations (0 turns it off). The lower limits keep searches polite and cannot be set lower. A Scraper job keeps the pauses it was sent with. Normal keeps the earlier pauses (1.2 s on each listing, 2.2 s before loading more, 4–7 s between pages, 5 pages, 45 s between locations) and adds a 5-minute break every 10 locations. The definitions are in `packages/schemas/src/search-timing.ts`.
 

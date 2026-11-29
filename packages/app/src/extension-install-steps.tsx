@@ -14,7 +14,13 @@ const CHECK_ICON = glyph('m5 12 5 5 9-10')
  * The three install steps shown in the install tile of the LeadsGhr Mailer and Tracker pages. Chrome does not let
  * other programs open chrome:// pages, so the address is copied for the user to paste into Chrome.
  */
-export function ExtensionInstallSteps({ lastStep }: { lastStep: string }) {
+export function ExtensionInstallSteps({
+  firstStep = 'Extract the ZIP to a folder you keep',
+  lastStep,
+}: {
+  firstStep?: string
+  lastStep: string
+}) {
   const [copied, setCopied] = useState(false)
 
   async function copyAddress() {
@@ -30,7 +36,8 @@ export function ExtensionInstallSteps({ lastStep }: { lastStep: string }) {
   return (
     <div className="la-ext-steps">
       <div className="la-ext-step">
-        <b>1</b>Extract the ZIP to a folder you keep
+        <b>1</b>
+        {firstStep}
       </div>
       <div className="la-ext-step">
         <b>2</b>Open <code>{EXTENSIONS_PAGE}</code>, then Load unpacked

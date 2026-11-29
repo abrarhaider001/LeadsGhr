@@ -9656,6 +9656,11 @@ a {
 .la-zillow-hero .la-bento-art {
   min-height: 300px;
 }
+/* Install LeadsGhr Zillow: the button on its own line under the install tile's text. */
+.la-zillow-install {
+  display: block;
+  margin-top: var(--ui-space-3);
+}
 
 /* Zillow Scraper: location picker and coverage report under the tiles. */
 .la-zillow-coverage {

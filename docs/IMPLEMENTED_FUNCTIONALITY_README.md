@@ -650,6 +650,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 | Needed a predictable way to move through results pages | Clicking Zillow's Next button depends on the page's layout | Pages opened by address (`?page=N`) after scrolling the pager into view and checking that Next is not disabled (this alone did not avoid the check from the desktop's Chrome; the extension did) | 203acd2, 90c2cb7 |
 | Design-token test did not check the new extension | The test's scan list did not include the new folder | `packages/ui/tests/tokens.test.mjs` scan list extended to `apps/zillow-extension/src` | 90c2cb7 |
 | Extension looked different from LeadsGhr Scraper, and the app had no overview of jobs | First version had its own layout | Restyled like LeadsGhr Scraper with a new icon; a Jobs table added to the Zillow Scraper page | bfed74e |
+| Installed copies (0.1.14) had the Zillow Scraper page but no way to get the extension; the page said to build it with pnpm | The release workflow built only the Tracker and Mailer ZIPs, and `electron-builder.yml` did not include `leadsghr-zillow.zip` (the Scraper ZIP shipped was the last committed copy) | The release builds all four extensions fresh and checks each ZIP; the installer bundles `leadsghr-zillow.zip`; **Install LeadsGhr Zillow** on the page unpacks it into `C:\LeadsGhr\extensions\leadsghr-zillow` keeping `data` (`pnpm build:extensions` builds all four locally) | fix/zillow-release-bundle |
 
 ### Agent profiles and the Python script
 
@@ -682,6 +683,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 | Launching Chrome through `cmd start` hung | Quoting of the Chrome path and arguments broke when passed through `cmd` | The batch's command was written to a small `.ps1` script run with verbatim arguments (no quoting through `cmd`); that launcher went away with the removed desktop mode | session, eaf275c (removed in d4dbe47) |
 | Too many profile options, most of which did not work | Desktop worker tabs, "after the location's last page", and "do not open profiles" were kept alongside the working options | Only **With the Python script (batches)** (default) and **In the extension, after each page** remain | d4dbe47 |
 | Preferences reset to defaults after an option was removed | A saved value no longer in the allowed list made the whole preferences file fail validation | `upgradeZillowProfileMode` maps old values in a Zod `preprocess` step (preferences, jobs, settings files); covered by a test | d4dbe47 |
+| Without Python, profile reading failed with no clear reason | The app ran `python` without checking it exists (Windows' Store placeholder `python.exe` also does nothing useful) | `findPython` (`apps/desktop/src/python.ts`) looks for `python`, then `py -3`, and needs a real Python 3 version; **Start** refuses a job in Python mode and **Read profiles** stops with profiles kept queued, both with install instructions or the extension-mode alternative; the script is started with the command that was found | fix/zillow-release-bundle |
 
 ### Zillow results, jobs, preferences and CSV
 
@@ -838,7 +840,7 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
 1. **Release workflow: `.github/workflows/release.yml`** (on push to `main` or a manual run, on `windows-latest`)
    1. Writes version `0.1.${run_number}` into the CI copy of `apps/desktop/package.json`. Nothing is committed.
    2. Runs `pnpm install --frozen-lockfile`.
-   3. Builds the Tracker and Mailer extension ZIPs (`pnpm build:extension`, `pnpm build:mailer-extension`), because the installer bundles them.
+   3. Builds all four extension ZIPs fresh from the commit (`pnpm build:extension`, `build:mailer-extension`, `build:scraper-extension`, `build:zillow-extension`), stops if any build fails, and checks that every ZIP exists, because the installer bundles them.
    4. Runs `pnpm build` with `CSC_IDENTITY_AUTO_DISCOVERY=false`, giving an unsigned build.
    5. Checks that `LeadsGhr-Setup.exe`, `LeadsGhr-Installer.exe`, `LeadsGhr-App-x64.nsis.7z`, and `latest.yml` exist, and that `latest.yml` has the right version and points at the package and the installer.
    6. Publishes the release with `softprops/action-gh-release@v2`.
@@ -876,8 +878,8 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
 10. **Native SQLite module:** the root `postinstall` runs `electron-rebuild -f -o better-sqlite3` (`rebuild:native`), so the database driver is built for Electron rather than plain Node.
 
 **Things to know:**
-- The release workflow builds only the Tracker and Mailer ZIPs. The Scraper ZIP that the installer bundles is the copy committed at `apps/scraper-extension/leadsghr-scraper.zip`, so it must be rebuilt and committed by hand to stay current.
-- The Zillow extension is not bundled in the installer.
+- Until 0.1.14 the release workflow built only the Tracker and Mailer ZIPs, so the installer shipped whatever Scraper ZIP was last committed, and the Zillow extension was not bundled at all. From 0.1.15 it builds all four and bundles `leadsghr-zillow.zip` (see the Zillow problems table).
+- A local `pnpm build` needs all four ZIPs in their `apps/*` folders: run `pnpm build:extensions` first in `production` mode (a `local` build leaves the repository ZIPs unchanged).
 
 #### Problems we hit and how we fixed them
 

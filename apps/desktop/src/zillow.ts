@@ -1,7 +1,8 @@
-import { BrowserWindow, app, ipcMain } from 'electron'
+import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import robotsParser from 'robots-parser'
 import {
@@ -29,6 +30,7 @@ import { desktopHttp } from './adapters'
 import { leadsGhrExtensionsDirectory } from './paths'
 import type { createZillowCoverageStore } from './zillow-coverage'
 import { createZillowProfileWorkers } from './zillow-profiles'
+import { findPython, PYTHON_MISSING_MESSAGE } from './python'
 
 /*
  * The desktop side of Zillow Scraper. The browsing happens in the LeadsGhr Zillow Chrome extension
@@ -60,6 +62,63 @@ export type ZillowStatus = {
 
 const zillowFolder = () => join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow')
 const dataFolder = () => join(zillowFolder(), 'data')
+
+/**
+ * Unpacks an extension ZIP into its folder with .NET's ZipFile (the same steps as scripts/expand-extension-zip.ps1):
+ * entries may not leave the folder, and files the user already has under data\ are never overwritten.
+ */
+const EXPAND_ZIP = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+New-Item -ItemType Directory -Force -Path $env:LEADSGHR_ZIP_DEST | Out-Null
+$root = [System.IO.Path]::GetFullPath($env:LEADSGHR_ZIP_DEST).TrimEnd('\\') + '\\'
+$zip = [System.IO.Compression.ZipFile]::OpenRead($env:LEADSGHR_ZIP_FILE)
+try {
+  foreach ($entry in $zip.Entries) {
+    $name = $entry.FullName -replace '\\\\', '/'
+    $target = [System.IO.Path]::GetFullPath((Join-Path $root ($name -replace '/', '\\')))
+    if (-not $target.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe path in ZIP: $name" }
+    if ($name.EndsWith('/')) { New-Item -ItemType Directory -Force -Path $target | Out-Null; continue }
+    if ($name -like 'data/*' -and (Test-Path -LiteralPath $target)) { continue }
+    New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
+    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+  }
+} finally {
+  $zip.Dispose()
+}`
+
+/** The LeadsGhr Zillow ZIP: bundled with the installed app, or built in the repository (or its install copy) in development. */
+function bundledZillowZip() {
+  if (app.isPackaged) return join(process.resourcesPath, 'leadsghr-zillow.zip')
+  const built = join(app.getAppPath(), '../../apps/zillow-extension/leadsghr-zillow.zip')
+  return existsSync(built) ? built : join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow.zip')
+}
+
+/** Copies the bundled ZIP to C:\LeadsGhr\extensions and unpacks it into leadsghr-zillow, keeping its data folder. */
+async function installZillowExtension() {
+  const source = bundledZillowZip()
+  if (!existsSync(source))
+    throw new Error('The LeadsGhr Zillow extension is not included in this copy. Build it with "pnpm build:zillow-extension".')
+  const directory = leadsGhrExtensionsDirectory()
+  await mkdir(directory, { recursive: true })
+  const zipCopy = join(directory, 'leadsghr-zillow.zip')
+  if (source.toLowerCase() !== zipCopy.toLowerCase()) await copyFile(source, zipCopy)
+  const folder = zillowFolder()
+  await mkdir(folder, { recursive: true })
+  // Empty the folder except data\ (jobs, progress, results), so files removed from the extension do not linger.
+  for (const name of await readdir(folder))
+    if (name.toLowerCase() !== 'data') await rm(join(folder, name), { recursive: true, force: true })
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', EXPAND_ZIP],
+      { windowsHide: true, timeout: 120_000, env: { ...process.env, LEADSGHR_ZIP_FILE: zipCopy, LEADSGHR_ZIP_DEST: folder } },
+      (error, _stdout, stderr) => (error ? reject(new Error(`Could not unpack LeadsGhr Zillow: ${stderr || error.message}`)) : resolve()),
+    )
+  })
+  await mkdir(dataFolder(), { recursive: true })
+  return folder
+}
 
 let progress: ZillowScrapeProgress | null = null
 let profileStatus: (() => ZillowProfileWorkStatus) | null = null
@@ -237,9 +296,12 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
     const { runId } = zillowScrapeStartSchema.parse(input)
     if (!existsSync(zillowFolder()))
       throw new Error(
-        'LeadsGhr Zillow is not installed yet. Build it with "pnpm build:zillow-extension", then in Chrome choose Load unpacked and select C:\\LeadsGhr\\extensions\\leadsghr-zillow.',
+        'LeadsGhr Zillow is not installed yet. Select Install LeadsGhr Zillow on this page, then in Chrome choose Load unpacked and select C:\\LeadsGhr\\extensions\\leadsghr-zillow.',
       )
     if (!store.summary(runId)) throw new Error('That coverage run was not found.')
+    const preferences = await readPreferences()
+    // The default profile mode runs a Python script: say so before the job starts, not after its first page.
+    if (preferences.zillowProfileMode === 'python' && !(await findPython())) throw new Error(PYTHON_MISSING_MESSAGE)
     const rules = await robotsRules()
     const locations: ZillowJob['locations'] = []
     for (const location of store.pending(runId)) {
@@ -251,7 +313,6 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       locations.push({ index: locations.length, key: location.key, label: zillowLocationLabel(location), url })
     }
     if (!locations.length) throw new Error('None of the chosen locations can be opened on Zillow.')
-    const preferences = await readPreferences()
     const job: ZillowJob = {
       version: ZILLOW_EXT_FORMAT_VERSION,
       id: randomUUID(),
@@ -314,6 +375,32 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
     profiles.resume()
     profiles.enqueue(runId, store.pendingProfiles(runId))
     return status()
+  })
+  /**
+   * Installs (or updates) LeadsGhr Zillow from the ZIP bundled with the app: copies it to
+   * C:\LeadsGhr\extensions\leadsghr-zillow.zip and unpacks it into C:\LeadsGhr\extensions\leadsghr-zillow, the folder
+   * Chrome loads and where the app finds the jobs data folder and the Python script. The data folder is kept.
+   */
+  ipcMain.handle('leadsghr:zillow:install-extension', async (event) => {
+    owner(event)
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const folder = await installZillowExtension()
+    const options = {
+      type: 'info' as const,
+      title: 'LeadsGhr Zillow installed',
+      message: 'LeadsGhr Zillow is ready to load in Chrome',
+      detail: `Installed in ${folder}
+
+First time: open chrome://extensions in a Chrome profile kept for Zillow, turn on Developer mode, select Load unpacked, and choose that folder.
+After an update: select Reload on LeadsGhr Zillow in chrome://extensions.`,
+      buttons: ['Show in folder', 'OK'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    }
+    const answer = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options)
+    if (answer.response === 0) void shell.openPath(folder)
+    return folder
   })
   ipcMain.handle('leadsghr:zillow:profiles:stop', (event) => {
     owner(event)

@@ -14,6 +14,7 @@
     "build:mailer-extension": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-mailer-extension.ps1",
     "build:scraper-extension": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-scraper-extension.ps1",
     "build:zillow-extension": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-zillow-extension.ps1",
+    "build:extensions": "pnpm build:extension && pnpm build:mailer-extension && pnpm build:scraper-extension && pnpm build:zillow-extension",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
     "tokens": "node scripts/generate-tokens.mjs"

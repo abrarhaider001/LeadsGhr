@@ -72,6 +72,7 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   latestZillowCoverage: () => ipcRenderer.invoke('leadsghr:zillow-coverage:latest'),
   zillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:agents', input),
   listZillowJobs: () => ipcRenderer.invoke('leadsghr:zillow:list-jobs'),
+  installZillowExtension: () => ipcRenderer.invoke('leadsghr:zillow:install-extension'),
   dashboardStats: () => ipcRenderer.invoke('leadsghr:dashboard:stats'),
   startZillowProfiles: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:profiles:start', input),
   stopZillowProfiles: () => ipcRenderer.invoke('leadsghr:zillow:profiles:stop'),

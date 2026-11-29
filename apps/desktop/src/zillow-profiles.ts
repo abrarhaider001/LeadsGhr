@@ -12,6 +12,7 @@ import {
 } from '@leadsghr/schemas'
 import { chromePath } from './maps-scan'
 import { leadsGhrDataDirectory, leadsGhrExtensionsDirectory } from './paths'
+import { findPython, PYTHON_MISSING_MESSAGE } from './python'
 
 /*
  * Zillow agent profiles read with the Python script (profile mode "python"). As LeadsGhr Zillow saves each results
@@ -73,7 +74,11 @@ export function createZillowProfileWorkers({
   async function runPython(settings: ProfileWorkerOptions) {
     const script = join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow', 'python', 'leadsghr_zillow_profiles.py')
     if (!existsSync(script))
-      throw new Error('The LeadsGhr Zillow Python script is not installed. Build LeadsGhr Zillow (pnpm build:zillow-extension) and try again.')
+      throw new Error('The LeadsGhr Zillow Python script is not installed. Select Install LeadsGhr Zillow on the Zillow Scraper page and try again.')
+    // Checked before taking profiles off the queue, so they stay queued until Python is installed.
+    const python = await findPython()
+    if (!python) throw new Error(PYTHON_MISSING_MESSAGE)
+    const launch = [python.command, ...python.args].join(' ')
     const items = queue.splice(0)
     for (const item of items) queued.delete(item.profileUrl)
     const folder = join(app.getPath('temp'), 'leadsghr-zillow-python')
@@ -103,13 +108,13 @@ export function createZillowProfileWorkers({
     await writeFile(output, '', 'utf8')
     if (settings.showTerminal) {
       // Its own visible terminal window, like running the script yourself.
-      spawn('cmd.exe', [`/c start "LeadsGhr Zillow" python -u "${script}" "${jobFile}"`], {
+      spawn('cmd.exe', [`/c start "LeadsGhr Zillow" ${launch} -u "${script}" "${jobFile}"`], {
         windowsHide: true,
         windowsVerbatimArguments: true,
         detached: true,
         stdio: 'ignore',
       }).unref()
-    } else spawn('python', ['-u', script, jobFile], { windowsHide: true, detached: true, stdio: 'ignore' }).unref()
+    } else spawn(python.command, [...python.args, '-u', script, jobFile], { windowsHide: true, detached: true, stdio: 'ignore' }).unref()
     stopPython = () => writeFile(stopFile, 'stop', 'utf8')
     update({ message: `The Python script is reading ${items.length} profiles in batches of ${workers}…` })
 
