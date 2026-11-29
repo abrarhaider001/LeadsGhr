@@ -29,6 +29,7 @@ import {
 import { saveLocalAccount, type LocalAccount } from './account-data'
 import { CustomSelect } from './custom-select'
 import { UpdatesPanel, type UpdateState } from './updates'
+import { PythonSettings } from './python-settings'
 
 type SettingsBridge = {
   exportPreferences(keys?: string[]): Promise<string>
@@ -1877,6 +1878,7 @@ export function ProfilePage({
                 {preferenceCategory === 'Search' && (
                   <SearchTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
+                {preferenceCategory === 'Zillow' && <PythonSettings />}
                 {preferenceCategory === 'Zillow' && (
                   <ZillowTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
