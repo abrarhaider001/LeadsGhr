@@ -7,7 +7,7 @@ The job file holds the profiles to read and the settings:
    "output": "C:\\...\\results.jsonl", "stopFile": "C:\\...\\stop"}
 
 For each batch it starts Chrome with the batch's profile links on its command line (Chrome opens one tab per
-profile), waits for them to load, reads each tab once (its visible text and the contact links outside the page
+profile; a hidden, headless Chrome starts empty and opens each profile as a new tab instead), waits for them to load, reads each tab once (its visible text and the contact links outside the page
 footer), writes one JSON line per profile to the output file, closes Chrome, waits, and starts the next batch. The
 desktop app turns each line into the profile's fields. At Zillow's Press & Hold page it writes a "check" line, leaves
 that Chrome open, and stops; nothing tries to get past the check. It never fills in or submits anything. Only
@@ -43,6 +43,13 @@ def log(message):
 
 def tab_list():
     with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/json/list', timeout=5) as response:
+        return json.load(response)
+
+
+def open_tab(url):
+    """Opens one more tab through Chrome's local DevTools connection (used when Chrome is hidden)."""
+    request = urllib.request.Request(f'http://127.0.0.1:{PORT}/json/new?{urllib.parse.quote(url, safe=":/?=&%")}', method='PUT')
+    with urllib.request.urlopen(request, timeout=10) as response:
         return json.load(response)
 
 
@@ -152,9 +159,21 @@ def main():
             '--no-default-browser-check',
             '--new-window',
         ]
-        if not job.get('showChrome', True):
-            args += ['--headless=new', '--disable-gpu']
-        chrome = subprocess.Popen(args + [item['profileUrl'] for item in batch])
+        if job.get('showChrome', True):
+            chrome = subprocess.Popen(args + [item['profileUrl'] for item in batch])
+        else:
+            # Hidden Chrome (headless) refuses several addresses on its command line ("Multiple targets are not
+            # supported in headless mode") and quits, so it starts empty and each profile opens as a new tab.
+            chrome = subprocess.Popen(args + ['--headless=new', '--disable-gpu', 'about:blank'])
+            for _ in range(40):
+                if chrome_alive():
+                    break
+                time.sleep(0.25)
+            for item in batch:
+                try:
+                    open_tab(item['profileUrl'])
+                except (OSError, ValueError) as error:
+                    log(f"  could not open {item['name']}: {error}")
         time.sleep(load_wait)
         try:
             tabs = [tab for tab in tab_list() if tab.get('type') == 'page']

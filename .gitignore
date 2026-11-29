@@ -5,6 +5,8 @@ node_modules/
 .pnp.js
 
 # Build output
+# Portable Python downloaded for the installer by scripts/fetch-python-embed.mjs
+apps/desktop/resources/python/
 dist/
 .output/
 build/

@@ -1,5 +1,5 @@
 import { useEffect, useState, type MutableRefObject } from 'react'
-import { BentoFloat, BentoGrid, BentoTile, EmptyState, Icon, Table } from '@leadsghr/ui'
+import { BentoFloat, BentoGrid, BentoTile, Button, EmptyState, Icon, Table } from '@leadsghr/ui'
 import type { DesktopPreferences, ZillowCoverageSummary, ZillowJobSummary, ZillowScrapeProgress } from '@leadsghr/schemas'
 import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
 import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
@@ -25,6 +25,7 @@ type ZillowBridge = {
   onZillowStatus(callback: (status: ZillowStatus) => void): () => void
   startZillowCoverage(input: { keys: string[] }): Promise<ZillowCoverageSummary | null>
   latestZillowCoverage(): Promise<ZillowCoverageSummary | null>
+  installZillowExtension(): Promise<string>
 }
 
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
@@ -203,6 +204,18 @@ export function ZillowPage({
     }
   }
 
+  /** Installs or updates LeadsGhr Zillow from the copy bundled with the app (keeps its data folder). */
+  async function installExtension() {
+    setMessage('')
+    try {
+      const api = bridge()
+      if (!api?.installZillowExtension) throw new Error('Restart the desktop app to enable installing the extension.')
+      setMessage(`LeadsGhr Zillow installed in ${await api.installZillowExtension()}`)
+    } catch (error) {
+      setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
+    }
+  }
+
   useEffect(() => {
     if (!actionRef) return
     actionRef.current = () => void toggle()
@@ -265,10 +278,16 @@ export function ZillowPage({
         <BentoTile
           className="la-ext-install"
           title="Install LeadsGhr Zillow"
-          art={<ExtensionInstallSteps lastStep="Choose its data folder on its page" />}
+          art={<ExtensionInstallSteps firstStep="Select Install LeadsGhr Zillow below" lastStep="Choose its data folder on its page" />}
         >
-          Build it with pnpm build:zillow-extension, then load C:\LeadsGhr\extensions\leadsghr-zillow in a Chrome
-          profile kept for this. To update, build again and press Reload in chrome://extensions.
+          Select Install LeadsGhr Zillow, then load C:\LeadsGhr\extensions\leadsghr-zillow in a Chrome profile kept
+          for this. To update, install again and press Reload in chrome://extensions. LeadsGhr brings its own Python for
+          reading agent profiles (Preferences → Zillow → Python).
+          <span className="la-zillow-install">
+            <Button type="button" onClick={() => void installExtension()}>
+              <Icon name="download" size={16} /> Install LeadsGhr Zillow
+            </Button>
+          </span>
         </BentoTile>
       </BentoGrid>
       <section className="la-mailer-block" aria-labelledby="la-zillow-jobs">

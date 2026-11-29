@@ -510,6 +510,17 @@ export * from './search-timing'
 export * from './zillow'
 
 /** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
+/** The Python the Zillow profile script runs with: LeadsGhr's own (bundled), one installed on the PC, or none. */
+export type PythonStatus = { version: string | null; source: 'bundled' | 'system' | null; installing: boolean }
+
+/** Progress of Install Python on the Zillow Scraper page (download, fingerprint check, quiet install). */
+export type PythonInstallEvent = {
+  stage: 'downloading' | 'checking' | 'installing' | 'done' | 'error'
+  percent?: number
+  message: string
+  version?: string
+}
+
 /** Where a dashboard run or event came from; the dashboard shows that tool's or extension's icon. */
 export type DashboardSource = 'search' | 'pipeline' | 'scraper' | 'zillow' | 'export'
 
