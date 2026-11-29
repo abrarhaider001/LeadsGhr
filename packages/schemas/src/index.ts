@@ -508,3 +508,30 @@ export * from './email-templates'
 export * from './scraper'
 export * from './search-timing'
 export * from './zillow'
+
+/** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
+/** Where a dashboard run or event came from; the dashboard shows that tool's or extension's icon. */
+export type DashboardSource = 'search' | 'pipeline' | 'scraper' | 'zillow' | 'export'
+
+export type DashboardStats = {
+  businesses: number
+  withWebsite: number
+  withEmail: number
+  zillowAgents: number
+  zillowProfiles: number
+  profilesToday: number
+  exports: number
+  exportsThisWeek: number
+  exportsLastWeek: number
+  businessesThisWeek: number
+  /** Businesses and Zillow agents first saved this calendar month and last month. */
+  foundThisMonth: number
+  foundLastMonth: number
+  /** Leads found per day over the last 365 days (oldest first). */
+  daily: { date: string; count: number }[]
+  /** Leads found per month over the last 12 months (oldest first, "YYYY-MM"). */
+  monthly: { month: string; count: number }[]
+  topStates: { state: string; count: number }[]
+  recentRuns: { id: string; tool: DashboardSource; title: string; location: string; results: number; percent: number; label: string; at: string }[]
+  events: { tool: DashboardSource; text: string; at: string }[]
+}

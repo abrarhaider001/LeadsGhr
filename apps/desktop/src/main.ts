@@ -35,6 +35,7 @@ import { createCrawlRunStore, registerCrawlRunIpc } from './crawl-runs'
 import { registerScraperIpc } from './scraper-bridge'
 import { registerZillowIpc } from './zillow'
 import { createZillowCoverageStore, registerZillowCoverageIpc } from './zillow-coverage'
+import { registerDashboardIpc } from './dashboard'
 import { registerPipelinePages } from './pipeline-pages'
 import { abortActiveEmailVerify, registerEmailVerifyIpc } from './email-verify'
 import { registerEmailTemplateIpc } from './email-templates'
@@ -159,6 +160,7 @@ app.whenReady().then(async () => {
   const zillowCoverage = createZillowCoverageStore(localStore().db)
   registerZillowIpc(readPreferences, zillowCoverage)
   registerZillowCoverageIpc(zillowCoverage)
+  registerDashboardIpc(localStore().db)
   registerEmailVerifyIpc(localStore().db)
   registerEmailTemplateIpc()
   // Email Sending and LeadsGhr Scraper: save the extension ZIP (in C:\LeadsGhr\extensions), then confirm with an information dialog.
