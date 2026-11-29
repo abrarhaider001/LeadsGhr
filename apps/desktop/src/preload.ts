@@ -65,6 +65,23 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
     ipcRenderer.invoke('leadsghr:scraper:sync', crawlRunIdSchema.parse(jobId)),
   openScraperFolder: () => ipcRenderer.invoke('leadsghr:scraper:open-folder'),
   listScraperJobs: () => ipcRenderer.invoke('leadsghr:scraper:list-jobs'),
+  launchZillow: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:launch', input),
+  closeZillow: () => ipcRenderer.invoke('leadsghr:zillow:close'),
+  zillowStatus: () => ipcRenderer.invoke('leadsghr:zillow:status'),
+  startZillowCoverage: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow-coverage:start', input),
+  latestZillowCoverage: () => ipcRenderer.invoke('leadsghr:zillow-coverage:latest'),
+  zillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:agents', input),
+  listZillowJobs: () => ipcRenderer.invoke('leadsghr:zillow:list-jobs'),
+  dashboardStats: () => ipcRenderer.invoke('leadsghr:dashboard:stats'),
+  startZillowProfiles: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:profiles:start', input),
+  stopZillowProfiles: () => ipcRenderer.invoke('leadsghr:zillow:profiles:stop'),
+  exportZillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:export', input),
+  showZillowExport: (filePath: string) => ipcRenderer.invoke('leadsghr:zillow:show-export', filePath),
+  onZillowStatus: (callback: (status: unknown) => void) => {
+    const listener = (_event: unknown, status: unknown) => callback(status)
+    ipcRenderer.on('leadsghr:zillow:status', listener)
+    return () => ipcRenderer.removeListener('leadsghr:zillow:status', listener)
+  },
   onScraperChanged: (callback: (jobIds: string[]) => void) => {
     const listener = (_event: unknown, jobIds: unknown) =>
       callback(Array.isArray(jobIds) ? jobIds.filter((id): id is string => typeof id === 'string') : [])

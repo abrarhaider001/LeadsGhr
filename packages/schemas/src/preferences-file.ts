@@ -1,3 +1,4 @@
+import { upgradeZillowProfileMode } from './zillow'
 import { desktopPreferencesSchema, type DesktopPreferences } from './index'
 
 /*
@@ -19,14 +20,18 @@ export const PREFERENCE_RENAMES: Readonly<Record<string, keyof DesktopPreference
 /** Converts an old value of a preference to its current form; return undefined to skip it. */
 export const PREFERENCE_VALUE_UPGRADES: Readonly<
   Partial<Record<keyof DesktopPreferences, (value: unknown) => unknown>>
-> = {}
+> = {
+  // Removed profile options (2026-11-29): the app's worker tabs and "off" become the Python script, and "after the
+  // location" becomes "after each page".
+  zillowProfileMode: upgradeZillowProfileMode,
+}
 
 /**
  * Preferences offered in "Choose what to export", grouped like Settings → Preferences.
  * Every preference except `scanPublicWebsites` (always off) must appear exactly once; the test checks this.
  */
 export const PREFERENCE_SECTIONS: readonly {
-  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'updates'
+  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'zillow' | 'updates'
   title: string
   settings: readonly { key: keyof DesktopPreferences; label: string }[]
 }[] = [
@@ -92,6 +97,35 @@ export const PREFERENCE_SECTIONS: readonly {
       { key: 'emailVerifyEhlo', label: 'SMTP EHLO name' },
       { key: 'emailVerifyPerSession', label: 'Recipients per SMTP session' },
       { key: 'emailVerifyPaceMs', label: 'Wait between recipients' },
+    ],
+  },
+  {
+    id: 'zillow',
+    title: 'Zillow',
+    settings: [
+      { key: 'zillowFieldAgent', label: 'Zillow result field: Agent' },
+      { key: 'zillowFieldBrokerage', label: 'Zillow result field: Brokerage' },
+      { key: 'zillowFieldType', label: 'Zillow result field: Type' },
+      { key: 'zillowFieldRating', label: 'Zillow result field: Rating' },
+      { key: 'zillowFieldPriceRange', label: 'Zillow result field: Price range' },
+      { key: 'zillowFieldSales', label: 'Zillow result field: Sales (12 mo)' },
+      { key: 'zillowFieldListedIn', label: 'Zillow result field: Listed in' },
+      { key: 'zillowFieldProfile', label: 'Zillow result field: Zillow profile' },
+      { key: 'zillowFieldRole', label: 'Zillow result field: Role' },
+      { key: 'zillowFieldPhone', label: 'Zillow result field: Phone' },
+      { key: 'zillowFieldOfficePhone', label: 'Zillow result field: Office phone' },
+      { key: 'zillowFieldEmail', label: 'Zillow result field: Email' },
+      { key: 'zillowFieldAddress', label: 'Zillow result field: Office address' },
+      { key: 'zillowFieldTotalSales', label: 'Zillow result field: Total sales' },
+      { key: 'zillowFieldAveragePrice', label: 'Zillow result field: Average price' },
+      { key: 'zillowFieldExperience', label: 'Zillow result field: Years of experience' },
+      { key: 'zillowProfileMode', label: 'Read agent profiles' },
+      { key: 'zillowProfilePauseSec', label: 'Pause between profiles' },
+      { key: 'zillowProfileWorkers', label: 'Profile worker tabs' },
+      { key: 'zillowProfileShowChrome', label: 'Show the profile workers\' Chrome' },
+      { key: 'zillowProfileShowTerminal', label: 'Show the terminal that starts Chrome' },
+      { key: 'zillowPagePauseSec', label: 'Pause between results pages' },
+      { key: 'zillowLocationPauseSec', label: 'Pause between locations' },
     ],
   },
   {

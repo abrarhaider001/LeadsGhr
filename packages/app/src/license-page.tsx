@@ -9,6 +9,7 @@ import {
 import { useMaskedKey } from '@leadsghr/license/masked-key'
 import { BrandLogo, LicenseKeyArt, MailerMark, ScraperMark, TrackerMark } from '@leadsghr/ui'
 import { SplashBackground } from './splash-screen'
+import { ZillowMark } from './zillow-mark'
 
 type LicenseBridge = {
   getLicenseStatus(force?: boolean): Promise<LicenseView>
@@ -124,6 +125,8 @@ const productIcon = (product: LicenseProduct, size = 18) =>
     <TrackerMark size={size} />
   ) : product === 'scraper' ? (
     <ScraperMark size={size} />
+  ) : product === 'zillow' ? (
+    <ZillowMark size={size} />
   ) : (
     desktopIcon(size)
   )

@@ -3,6 +3,7 @@ packages:
   - apps/extension
   - apps/mailer-extension
   - apps/scraper-extension
+  - apps/zillow-extension
   - packages/*
 onlyBuiltDependencies:
   - better-sqlite3

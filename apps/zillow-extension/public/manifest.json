@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "LeadsGhr Zillow",
+  "version": "0.1.0",
+  "description": "Runs the Zillow locations chosen in LeadsGhr: opens each location's public agent list, pages through it, and saves the agents for the LeadsGhr desktop app.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.zillow.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icon.png",
+    "32": "icon.png",
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "LeadsGhr Zillow",
+    "default_popup": "popup.html"
+  },
+  "options_page": "settings.html"
+}

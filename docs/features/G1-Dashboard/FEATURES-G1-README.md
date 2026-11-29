@@ -6,7 +6,7 @@
 
 **Status:** Partially implemented (desktop).
 
-**Current coverage:** Dashboard shows saved runs in the Latest pipelines table with CSV re-export buttons. Metric totals and the saved-results trend chart use local crawl runs and export history.
+**Current coverage:** One local summary from SQLite drives a results-per-month chart, four bento number tiles (businesses found, with a website, Zillow agents, CSV exports), a year activity grid, top states, a recent runs table (New Search and Zillow), and an activity timeline, in light and dark themes. CSV re-export now lives on Runs and Exports. Quota usage, leads by niche, and quick-action buttons from the original requirement are not shown.
 
 **Minimum plan:** Explorer  
 **Priority:** P0  

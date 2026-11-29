@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { describeZillowCoverage, parseZillowLocationKey, zillowLocationKey } from '../src/index'
+
+test('location keys round-trip, including names with a separator', () => {
+  const key = zillowLocationKey('MA', 'subdivision', 'Acton town')
+  assert.deepEqual(parseZillowLocationKey(key), { key, state: 'MA', kind: 'subdivision', name: 'Acton town' })
+  assert.equal(parseZillowLocationKey('MA|city|Boston'), null)
+  assert.equal(parseZillowLocationKey('XYZ|zip|02108'), null)
+})
+
+test('coverage is never reported as complete while locations are pending or inaccessible', () => {
+  assert.match(describeZillowCoverage({ total: 10, pending: 3, completed: 6, inaccessible: 1 }), /7 of 10 .*not complete: 3 pending, 1 inaccessible/)
+  assert.match(describeZillowCoverage({ total: 10, pending: 0, completed: 8, inaccessible: 2 }), /2 were inaccessible; they are coverage gaps/)
+  assert.equal(describeZillowCoverage({ total: 3, pending: 0, completed: 3, inaccessible: 0 }), 'All 3 selected locations were checked.')
+  // 999 of 1000 rounds down, never up to 100%.
+  assert.match(describeZillowCoverage({ total: 1000, pending: 1, completed: 999, inaccessible: 0 }), /\(99\.9%\)/)
+})
+
+test('Zillow agent directory addresses drop the Census type word', async () => {
+  const { zillowAgentDirectoryUrl, zillowPlaceName } = await import('../src/zillow')
+  assert.equal(zillowPlaceName('Abbeville city'), 'Abbeville')
+  assert.equal(zillowPlaceName('Abanda CDP'), 'Abanda')
+  assert.equal(zillowPlaceName('Nashville-Davidson metropolitan government (balance)'), 'Nashville-Davidson')
+  assert.equal(zillowPlaceName('Lake of the Woods town'), 'Lake of the Woods')
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'AL', kind: 'place', name: 'Abbeville city' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/abbeville-al/',
+  )
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'FL', kind: 'place', name: 'St. Augustine city' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/st-augustine-fl/',
+  )
+  assert.equal(
+    zillowAgentDirectoryUrl({ state: 'AL', kind: 'zip', name: '35116' }),
+    'https://www.zillow.com/professionals/real-estate-agent-reviews/35116/',
+  )
+})
+
+test('Zillow agent cards are read from their visible text', async () => {
+  const { parseZillowAgentCard } = await import('../src/zillow')
+  assert.deepEqual(
+    parseZillowAgentCard(
+      'Andy Johns\n5.0\nstars\n (33)\nLan Darty Real Estate and Development\n\n$12K - $605K price range\n\n25 sales last 12 months\n\n54 sales in Abbeville',
+      'https://www.zillow.com/profile/ajohns61',
+    ),
+    {
+      profileUrl: 'https://www.zillow.com/profile/ajohns61',
+      name: 'Andy Johns',
+      brokerage: 'Lan Darty Real Estate and Development',
+      team: false,
+      rating: 5,
+      reviews: 33,
+      priceRange: '$12K - $605K',
+      salesLast12Months: 25,
+      salesInLocation: 54,
+    },
+  )
+  const team = parseZillowAgentCard(
+    'Status:\nTEAM\n5.0\nstars\n (4)\nLaura Turner\nBackwater Realty Inc\n\n$11K - $664K team price range\n\n13 team sales last 12 months\n\n30 team sales in Abbeville',
+    'https://www.zillow.com/profile/claura1st',
+  )
+  assert.equal(team?.team, true)
+  assert.equal(team?.name, 'Laura Turner')
+  assert.equal(team?.brokerage, 'Backwater Realty Inc')
+  assert.equal(team?.priceRange, '$11K - $664K')
+  assert.equal(team?.salesLast12Months, 13)
+  assert.equal(team?.salesInLocation, 30)
+  const quiet = parseZillowAgentCard(
+    'Casey Bearden\nNo reviews\nLudlam - Silva Realty LLC\n\nNo recent price range\n\nNo sales last 12 months\n\n2 sales in Abbeville',
+    'https://www.zillow.com/profile/caseybearden5',
+  )
+  assert.equal(quiet?.rating, null)
+  assert.equal(quiet?.priceRange, '')
+  assert.equal(quiet?.salesLast12Months, 0)
+  assert.equal(parseZillowAgentCard('Connect with a local agent', 'https://www.zillow.com/agent-finder/'), null)
+})
+
+test('Zillow results pages are classified', async () => {
+  const { classifyZillowResultsPage } = await import('../src/zillow')
+  assert.equal(classifyZillowResultsPage("Sorry, we couldn't find anyone", 0), 'none')
+  assert.equal(classifyZillowResultsPage('Press & Hold to confirm you are a human', 0), 'check')
+  assert.equal(classifyZillowResultsPage('324 agents found', 15), 'agents')
+  assert.equal(classifyZillowResultsPage('', 0), 'unknown')
+})
+
+test('Zillow extension jobs are read leniently and validated', async () => {
+  const { readZillowJobs, zillowExtResultSchema, ZILLOW_EXT_FORMAT_VERSION } = await import('../src/zillow')
+  const job = {
+    version: ZILLOW_EXT_FORMAT_VERSION,
+    id: '0b6f8a5e-3c1a-4a59-9a77-1f6b1c2d3e4f',
+    runId: '1c7f9b6f-4d2b-4b6a-8b88-2a7c2d3e4f50',
+    createdAt: '2026-11-26T12:00:00.000Z',
+    title: 'Alabama · 1 location',
+    locations: [
+      { index: 0, key: 'AL|place|Abbeville city', label: 'Abbeville, AL', url: 'https://www.zillow.com/professionals/real-estate-agent-reviews/abbeville-al/' },
+    ],
+    pacing: { pagePauseSec: 20, locationPauseSec: 30 },
+  }
+  assert.equal(readZillowJobs({ jobs: [job, { broken: true }] }).length, 1)
+  assert.equal(readZillowJobs(null).length, 0)
+  // Only Zillow agent directory addresses are accepted.
+  assert.equal(readZillowJobs({ jobs: [{ ...job, locations: [{ ...job.locations[0], url: 'https://example.com/' }] }] }).length, 0)
+  const result = zillowExtResultSchema.safeParse({
+    version: ZILLOW_EXT_FORMAT_VERSION,
+    jobId: job.id,
+    index: 0,
+    key: 'AL|place|Abbeville city',
+    outcome: 'agents',
+    found: '324 agents found',
+    pages: 1,
+    complete: false,
+    updatedAt: '2026-11-26T12:01:00.000Z',
+    cards: [
+      { profileUrl: 'https://www.zillow.com/profile/ajohns61', name: 'Andy Johns', brokerage: 'Lan Darty', team: false, rating: 5, reviews: 33, priceRange: '$12K - $605K', salesLast12Months: 25, salesInLocation: 54 },
+    ],
+  })
+  assert.equal(result.success, true)
+})
+
+test('Zillow agent profiles are read from their summary block', async () => {
+  const { parseZillowProfile } = await import('../src/zillow')
+  // A team profile (text as Zillow shows it, shortened): the sales carousel above, then the summary block.
+  const team = parseZillowProfile(
+    'https://www.zillow.com/profile/JeremyMillerRealtor',
+    {
+      text: [
+        'Jeremy Miller', '(Prefer not to say)', 'Local Realty', 'Lead of Miller & Company', '5.0', 'stars', '498 team reviews', 'TEAM',
+        'Recent Sales', '54', 'Sales last 12 months', '1,489', 'Total sales',
+        'Contact Miller & Company', 'Name', 'Phone', 'Email', 'Message',
+        'TEAM', 'Jeremy Miller', '(Prefer not to say)', 'Local Realty', 'Lead of Miller & Company', '5.0', 'stars', '498 team reviews',
+        '53', 'sales last 12 months', '1,489', 'total sales', '$18K-$1.3M', 'price range', '$348K', 'average price',
+        '20', 'years of experience', 'See license information', '(205) 451-3044', '(205) 451-3044',
+        'millercompanyrealestate@gmail.com', '4000 Eagle Point Corporate Dr', 'Birmingham, AL, 35242', 'Nearby cities',
+      ].join('\n'),
+      links: [
+        { href: 'http://www.localrealtyflatfee.com/', text: 'FULL SERVICE FLAT LISTING FEE' },
+        { href: 'tel:(205) 451-3044', text: '(205) 451-3044' },
+        { href: 'tel:(205) 451-3044', text: '(205) 451-3044' },
+        { href: 'mailto:millercompanyrealestate@gmail.com', text: 'millercompanyrealestate@gmail.com' },
+        { href: 'https://maps.google.com/?q=4000+Eagle+Point+Corporate+Dr%2C+Birmingham%2C+AL%2C+35242', text: '4000 Eagle Point Corporate Dr\nBirmingham, AL, 35242' },
+      ],
+    },
+    { name: 'Jeremy Miller', brokerage: 'Local Realty' },
+    '2026-11-27T10:00:00.000Z',
+  )
+  assert.deepEqual(team, {
+    profileUrl: 'https://www.zillow.com/profile/JeremyMillerRealtor',
+    role: 'Lead of Miller & Company',
+    phone: '(205) 451-3044',
+    officePhone: '(205) 451-3044',
+    email: 'millercompanyrealestate@gmail.com',
+    address: '4000 Eagle Point Corporate Dr, Birmingham, AL, 35242',
+    salesLast12Months: 53,
+    totalSales: 1489,
+    priceRange: '$18K-$1.3M',
+    averagePrice: '$348K',
+    experienceYears: 20,
+    readAt: '2026-11-27T10:00:00.000Z',
+  })
+  // A single agent with one phone and no years of experience: those stay empty (shown as "-").
+  const agent = parseZillowProfile(
+    'https://www.zillow.com/profile/ajohns61',
+    {
+      text: [
+        'Andy Johns', 'Lan Darty Real Estate and Development', '5.0', 'stars', '33 reviews',
+        '25', 'sales last 12 months', '257', 'total sales', '$12K-$605K', 'price range', '$131K', 'average price',
+        'See license information', '(334) 685-2438', 'ajohns61@yahoo.com', '3124 W. Main St. Suite 6', 'Dothan, AL, 36305', 'Nearby cities',
+      ].join('\n'),
+      links: [
+        { href: 'tel:(334) 685-2438', text: '(334) 685-2438' },
+        { href: 'mailto:ajohns61@yahoo.com', text: 'ajohns61@yahoo.com' },
+        { href: 'https://maps.google.com/?q=3124+W.+Main+St.+Suite+6%2C+Dothan%2C+AL%2C+36305', text: '3124 W. Main St. Suite 6\nDothan, AL, 36305' },
+      ],
+    },
+    { name: 'Andy Johns', brokerage: 'Lan Darty Real Estate and Development' },
+  )
+  assert.equal(agent.role, '')
+  assert.equal(agent.phone, '(334) 685-2438')
+  assert.equal(agent.officePhone, '')
+  assert.equal(agent.address, '3124 W. Main St. Suite 6, Dothan, AL, 36305')
+  assert.equal(agent.totalSales, 257)
+  assert.equal(agent.experienceYears, null)
+  // A page that is not a profile yields an empty profile.
+  const empty = parseZillowProfile('https://www.zillow.com/profile/x', { text: 'Something else', links: [] }, { name: 'X', brokerage: '' })
+  assert.equal(empty.salesLast12Months, null)
+  assert.equal(empty.phone, '')
+})
+
+test('Removed Zillow profile options are read as their nearest current option', async () => {
+  const { upgradeZillowProfileMode } = await import('../src/zillow')
+  const { desktopPreferencesSchema, defaultDesktopPreferences } = await import('../src/index')
+  const { applyPreferencesFile } = await import('../src/preferences-file')
+  assert.equal(upgradeZillowProfileMode('python'), 'python')
+  assert.equal(upgradeZillowProfileMode('after-each-page'), 'after-each-page')
+  assert.equal(upgradeZillowProfileMode('after-location'), 'after-each-page')
+  assert.equal(upgradeZillowProfileMode('desktop'), 'python')
+  assert.equal(upgradeZillowProfileMode('off'), 'python')
+  // A saved preferences file with a removed value still loads (it is not reset to the defaults).
+  const saved = desktopPreferencesSchema.parse({ ...defaultDesktopPreferences, zillowProfileMode: 'off', zillowProfileWorkers: 6 })
+  assert.equal(saved.zillowProfileMode, 'python')
+  assert.equal(saved.zillowProfileWorkers, 6)
+  // An exported settings file with a removed value imports as the nearest option.
+  const imported = applyPreferencesFile(
+    { app: 'LeadsGhr', kind: 'preferences', version: 1, exportedAt: '2026-11-29T00:00:00.000Z', preferences: { zillowProfileMode: 'after-location' } },
+    defaultDesktopPreferences,
+  )
+  assert.equal(imported.preferences.zillowProfileMode, 'after-each-page')
+})

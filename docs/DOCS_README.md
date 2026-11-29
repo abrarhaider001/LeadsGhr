@@ -4,9 +4,11 @@ The source is the 90-page original "LeadAtlas Complete Specification" (version 3
 
 ## Project guides
 
-- [Feature implementation status](features/FEATURE_STATUS_README.md)
+- [Feature implementation status](features/FEATURE_STATUS_README.md) (with which features are needed or not needed)
+- [Implemented functionality, problems, and fixes](IMPLEMENTED_FUNCTIONALITY_README.md): how each built feature works, the problems we hit, and how each was fixed
 - [Email Sending: LeadsGhr Mailer extension](EMAIL_SENDING_README.md)
 - [LeadsGhr Scraper: Google Search business list extension](SCRAPER_README.md)
+- [Zillow Scraper](ZILLOW_README.md): opening zillow.com in its own Chrome from LeadsGhr, and its preference.
 
 - [Crawler test page](crawler/CRAWLER_README.md)
 - [Email Tracking local prototype](EMAIL_TRACKING_README.md)

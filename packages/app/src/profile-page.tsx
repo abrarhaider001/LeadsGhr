@@ -14,14 +14,20 @@ import {
   matchingSearchSpeed,
   minutesPerLocation,
   SEARCH_TIMING_LIMITS,
+  ZILLOW_PROFILE_MODE_LABELS,
+  ZILLOW_PROFILE_MODES,
+  ZILLOW_TIMING_DEFAULTS,
+  ZILLOW_TIMING_LIMITS,
   SEARCH_TIMING_PRESETS,
   searchTimingFrom,
   searchTimingPreferences,
   type DesktopPreferences,
   type SearchSpeed,
   type SearchTiming,
+  type ZillowProfileMode,
 } from '@leadsghr/schemas'
 import { saveLocalAccount, type LocalAccount } from './account-data'
+import { CustomSelect } from './custom-select'
 import { UpdatesPanel, type UpdateState } from './updates'
 
 type SettingsBridge = {
@@ -475,6 +481,11 @@ type PreferenceKey = Exclude<
   | 'searchLocationPauseSec'
   | 'searchBreakEvery'
   | 'searchBreakMinutes'
+  | 'zillowPagePauseSec'
+  | 'zillowLocationPauseSec'
+  | 'zillowProfilePauseSec'
+  | 'zillowProfileWorkers'
+  | 'zillowProfileMode'
 >
 
 const emailVerifyCheckOptions: { key: EmailVerifyCheckKey; title: string; detail: string }[] = [
@@ -612,6 +623,109 @@ const groups: {
     ],
   },
   {
+    title: 'Zillow result fields',
+    description: 'Display these columns in the Zillow Scraper results table.',
+    options: [
+      {
+        key: 'zillowFieldAgent',
+        title: 'Agent or team name',
+        detail: 'Show the agent or team name from Zillow.',
+      },
+      {
+        key: 'zillowFieldBrokerage',
+        title: 'Brokerage',
+        detail: 'Show the brokerage the agent works with.',
+      },
+      {
+        key: 'zillowFieldType',
+        title: 'Type (agent or team)',
+        detail: 'Show whether the listing is a single agent or a team.',
+      },
+      {
+        key: 'zillowFieldRating',
+        title: 'Rating and reviews',
+        detail: 'Show the star rating with the number of reviews.',
+      },
+      {
+        key: 'zillowFieldPriceRange',
+        title: 'Price range',
+        detail: "Show the price range of the agent's sales.",
+      },
+      {
+        key: 'zillowFieldSales',
+        title: 'Sales in the last 12 months',
+        detail: 'Show how many sales the agent had in the last 12 months.',
+      },
+      {
+        key: 'zillowFieldListedIn',
+        title: 'Listed in',
+        detail: 'Show every location of the run the agent was listed in.',
+      },
+      {
+        key: 'zillowFieldProfile',
+        title: 'Zillow profile link',
+        detail: "Show a link to the agent's Zillow profile (opens in your browser).",
+      },
+      {
+        key: 'zillowFieldRole',
+        title: 'Team role',
+        detail: 'Show the team role from the profile, for example "Lead of Miller & Company".',
+      },
+      {
+        key: 'zillowFieldPhone',
+        title: 'Phone',
+        detail: "Show the agent's phone number from the profile.",
+      },
+      {
+        key: 'zillowFieldOfficePhone',
+        title: 'Office phone',
+        detail: 'Show the office phone number when the profile lists a second number.',
+      },
+      {
+        key: 'zillowFieldEmail',
+        title: 'Email',
+        detail: "Show the agent's email address from the profile.",
+      },
+      {
+        key: 'zillowFieldAddress',
+        title: 'Office address',
+        detail: 'Show the office address from the profile.',
+      },
+      {
+        key: 'zillowFieldTotalSales',
+        title: 'Total sales',
+        detail: 'Show the total number of sales from the profile.',
+      },
+      {
+        key: 'zillowFieldAveragePrice',
+        title: 'Average price',
+        detail: "Show the average price of the agent's sales.",
+      },
+      {
+        key: 'zillowFieldExperience',
+        title: 'Years of experience',
+        detail: 'Show the years of experience from the profile.',
+      },
+    ],
+  },
+  {
+    title: 'Zillow profile workers',
+    description: 'With the Python script: its terminal and the Chrome it opens for each batch of profiles.',
+    options: [
+      {
+        key: 'zillowProfileShowChrome',
+        title: 'Show Chrome while reading profiles',
+        detail: 'Watch the worker tabs in a Chrome window. Turn off to read profiles in the background.',
+      },
+      {
+        key: 'zillowProfileShowTerminal',
+        title: 'Show the terminal that starts Chrome',
+        detail:
+          'The Python script runs in a terminal window that shows each batch as it is read. Off: it runs hidden.',
+      },
+    ],
+  },
+  {
     title: 'Automatic updates',
     description:
       'Applies to the installed app. A downloaded update installs when you restart or close LeadsGhr.',
@@ -722,6 +836,102 @@ function TimingField({
       />
       {unit && <em>{unit}</em>}
     </span>
+  )
+}
+
+/**
+ * Zillow timing (at the end of Preferences → Zillow): the pause between two results pages of a location and between
+ * two locations, used by Zillow Scraper (apps/desktop/src/zillow.ts). Longer pauses make Zillow's check page less
+ * likely; the lowest values cannot be set lower.
+ */
+function ZillowTimingSettings({
+  preferences,
+  onChange,
+}: {
+  preferences: DesktopPreferences
+  onChange(next: DesktopPreferences): void
+}) {
+  const rows: {
+    key: 'zillowPagePauseSec' | 'zillowLocationPauseSec' | 'zillowProfilePauseSec' | 'zillowProfileWorkers'
+    limit: readonly [number, number]
+    fallback: number
+    title: string
+    hint: string
+    unit?: string
+  }[] = [
+    {
+      key: 'zillowPagePauseSec',
+      limit: ZILLOW_TIMING_LIMITS.pagePauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
+      title: 'Pause between results pages',
+      hint: `After reading one page of agents, before Next page. ${ZILLOW_TIMING_LIMITS.pagePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.pagePauseSec[1]} seconds.`,
+    },
+    {
+      key: 'zillowLocationPauseSec',
+      limit: ZILLOW_TIMING_LIMITS.locationPauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
+      title: 'Pause between locations',
+      hint: `Before opening the next city, town, or ZIP code. ${ZILLOW_TIMING_LIMITS.locationPauseSec[0]} to ${ZILLOW_TIMING_LIMITS.locationPauseSec[1]} seconds.`,
+    },
+    {
+      key: 'zillowProfilePauseSec',
+      limit: ZILLOW_TIMING_LIMITS.profilePauseSec,
+      fallback: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
+      title: 'Pause between profiles',
+      hint: `Between two batches of the Python script, or before the extension opens the next profile. ${ZILLOW_TIMING_LIMITS.profilePauseSec[0]} to ${ZILLOW_TIMING_LIMITS.profilePauseSec[1]} seconds.`,
+    },
+    {
+      key: 'zillowProfileWorkers',
+      limit: ZILLOW_TIMING_LIMITS.profileWorkers,
+      fallback: ZILLOW_TIMING_DEFAULTS.profileWorkers,
+      title: 'Profile worker tabs',
+      hint: `With the Python script: how many profiles each Chrome window opens at once (the batch size). Larger batches are faster, and Zillow is more likely to show its check page. ${ZILLOW_TIMING_LIMITS.profileWorkers[0]} to ${ZILLOW_TIMING_LIMITS.profileWorkers[1]}.`,
+      unit: 'tabs',
+    },
+  ]
+  return (
+    // Laid out like the other preference groups (title, description, and a bordered list of options).
+    <section className="la-profile-preference-group">
+      <div>
+        <h2>Zillow timing</h2>
+        <p>
+          How long Zillow Scraper waits between pages. Each pause varies a little at random. Zillow shows its Press
+          &amp; Hold check page sooner when pages open quickly, and the scraper stops there.
+        </p>
+      </div>
+      <div className="la-profile-option-list">
+        <div className="la-profile-option la-timing-row">
+          <span>
+            <strong>Read agent profiles</strong>
+            <small>
+              Open each new agent's profile for phone, email, address, and sales.
+          </small>
+          </span>
+          <CustomSelect
+            label="Read agent profiles"
+            value={preferences.zillowProfileMode ?? 'after-each-page'}
+            onChange={(value) => onChange({ ...preferences, zillowProfileMode: value as ZillowProfileMode })}
+            options={ZILLOW_PROFILE_MODES.map((mode) => ({ value: mode, label: ZILLOW_PROFILE_MODE_LABELS[mode] }))}
+          />
+        </div>
+        {rows.map((row) => (
+          <div key={row.key} className="la-profile-option la-timing-row">
+            <span>
+              <strong>{row.title}</strong>
+              <small>{row.hint}</small>
+            </span>
+            <TimingField
+              value={preferences[row.key] ?? row.fallback}
+              limit={row.limit}
+              step={1}
+              unit={row.unit ?? 'sec'}
+              label={row.title}
+              onCommit={(next) => onChange({ ...preferences, [row.key]: next })}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -1087,12 +1297,13 @@ function DisplaySizeSetting({ value, onChange }: { value: number; onChange(next:
     </section>
   )
 }
-type PreferenceCategory = 'Appearance' | 'Crawler' | 'Search' | 'Email Validation' | 'Updates'
+type PreferenceCategory = 'Appearance' | 'Crawler' | 'Search' | 'Email Validation' | 'Zillow' | 'Updates'
 const PREFERENCE_CATEGORIES: { name: PreferenceCategory; description: string }[] = [
   { name: 'Appearance', description: 'How LeadsGhr looks on this computer.' },
   { name: 'Crawler', description: 'How Crawler and Pipeline read public websites.' },
   { name: 'Search', description: 'What searches and pipelines collect.' },
   { name: 'Email Validation', description: 'How LeadsGhr checks email addresses.' },
+  { name: 'Zillow', description: 'The Zillow Scraper results table and how long LeadsGhr Zillow waits between pages.' },
   { name: 'Updates', description: 'How LeadsGhr finds and installs new versions.' },
 ]
 const gearIcon = (
@@ -1126,8 +1337,17 @@ const chevronIcon = (
     <path d="m9 18 6-6-6-6" />
   </svg>
 )
+/** Groups shown at the end of their category, after its timing settings (owner's choice, 2026-11-29). */
+const LAST_GROUPS = ['Zillow result fields']
+
 const groupCategory = (title: string): PreferenceCategory =>
-  title === 'Crawler' ? 'Crawler' : title === 'Automatic updates' ? 'Updates' : 'Search'
+  title === 'Crawler'
+    ? 'Crawler'
+    : title === 'Automatic updates'
+      ? 'Updates'
+      : title === 'Zillow result fields' || title === 'Zillow profile workers'
+        ? 'Zillow'
+        : 'Search'
 
 export function ProfilePage({
   section,
@@ -1174,6 +1394,38 @@ export function ProfilePage({
       setAccountMessage('Could not save profile details.')
     }
   }
+
+  /** One group of checkbox preferences (a card with its title, description, and options). */
+  const renderGroup = (group: (typeof groups)[number]) => (
+    <section className="la-profile-preference-group" key={group.title}>
+      <div>
+        <h2>{group.title}</h2>
+        <p>{group.description}</p>
+      </div>
+      <div className="la-profile-option-list">
+        {group.options.map((option) => (
+          <label className="la-profile-option" key={option.key}>
+            <span>
+              <strong>{option.title}</strong>
+              <small>{option.detail}</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={preferences[option.key]}
+              onChange={(event) =>
+                onPreferencesChange({
+                  ...preferences,
+                  [option.key]: event.target.checked,
+                })
+              }
+              aria-label={option.title}
+            />
+          </label>
+        ))}
+      </div>
+    </section>
+  )
+
   return (
     <div className="la-profile">
       {section === 'account' ? (
@@ -1620,39 +1872,17 @@ export function ProfilePage({
                 )}
                 {preferenceCategory === 'Updates' && <UpdatesPanel state={updateState} />}
                 {groups
-                  .filter((group) => groupCategory(group.title) === preferenceCategory)
-                  .map((group) => (
-                    <section className="la-profile-preference-group" key={group.title}>
-                      <div>
-                        <h2>{group.title}</h2>
-                        <p>{group.description}</p>
-                      </div>
-                      <div className="la-profile-option-list">
-                        {group.options.map((option) => (
-                          <label className="la-profile-option" key={option.key}>
-                            <span>
-                              <strong>{option.title}</strong>
-                              <small>{option.detail}</small>
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={preferences[option.key]}
-                              onChange={(event) =>
-                                onPreferencesChange({
-                                  ...preferences,
-                                  [option.key]: event.target.checked,
-                                })
-                              }
-                              aria-label={option.title}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                  .filter((group) => groupCategory(group.title) === preferenceCategory && !LAST_GROUPS.includes(group.title))
+                  .map(renderGroup)}
                 {preferenceCategory === 'Search' && (
                   <SearchTimingSettings preferences={preferences} onChange={onPreferencesChange} />
                 )}
+                {preferenceCategory === 'Zillow' && (
+                  <ZillowTimingSettings preferences={preferences} onChange={onPreferencesChange} />
+                )}
+                {groups
+                  .filter((group) => groupCategory(group.title) === preferenceCategory && LAST_GROUPS.includes(group.title))
+                  .map(renderGroup)}
                 <p className="la-profile-note">Preference settings are saved on this computer.</p>
                 <p className="la-profile-save-status" role="status">
                   {saveMessage}
