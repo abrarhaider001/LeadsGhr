@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { SEARCH_SPEEDS, SEARCH_TIMING_LIMITS, SEARCH_TIMING_PRESETS } from './search-timing'
+import { upgradeZillowProfileMode, ZILLOW_PROFILE_MODES, ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
 
 export const leadSchema = z.object({
   id: z.string().optional(),
@@ -128,6 +129,54 @@ export const desktopPreferencesSchema = z.object({
   emailVerifyEhlo: z.string().trim().min(1).max(255).default('verify.example.com'),
   emailVerifyPerSession: z.number().int().min(1).max(40).default(8),
   emailVerifyPaceMs: z.number().int().min(0).max(5000).default(400),
+  /** Zillow Scraper: pause between two results pages of a location, and between two locations (seconds, about). */
+  /** Zillow Scraper results table: which columns are shown (Preferences → Zillow → Zillow result fields). */
+  zillowFieldAgent: z.boolean().default(true),
+  zillowFieldBrokerage: z.boolean().default(false),
+  zillowFieldType: z.boolean().default(false),
+  zillowFieldRating: z.boolean().default(true),
+  zillowFieldPriceRange: z.boolean().default(true),
+  zillowFieldSales: z.boolean().default(false),
+  zillowFieldListedIn: z.boolean().default(false),
+  zillowFieldProfile: z.boolean().default(true),
+  /** Columns filled from the agent's profile (when profiles are read). */
+  zillowFieldRole: z.boolean().default(true),
+  zillowFieldPhone: z.boolean().default(true),
+  zillowFieldOfficePhone: z.boolean().default(true),
+  zillowFieldEmail: z.boolean().default(true),
+  zillowFieldAddress: z.boolean().default(true),
+  zillowFieldTotalSales: z.boolean().default(true),
+  zillowFieldAveragePrice: z.boolean().default(true),
+  zillowFieldExperience: z.boolean().default(true),
+  /** When LeadsGhr Zillow opens agents' profiles, and the pause between two profiles (seconds, about). */
+  zillowProfileMode: z
+    .preprocess((value) => (value === undefined ? value : upgradeZillowProfileMode(value)), z.enum(ZILLOW_PROFILE_MODES))
+    .default('python'),
+  /** Desktop profile workers: how many tabs read profiles at once, and whether their Chrome window is shown. */
+  zillowProfileWorkers: z
+    .number()
+    .int()
+    .min(ZILLOW_TIMING_LIMITS.profileWorkers[0])
+    .max(ZILLOW_TIMING_LIMITS.profileWorkers[1])
+    .default(ZILLOW_TIMING_DEFAULTS.profileWorkers),
+  zillowProfileShowChrome: z.boolean().default(true),
+  /** Show the PowerShell window that starts Chrome for each batch of profiles. */
+  zillowProfileShowTerminal: z.boolean().default(true),
+  zillowProfilePauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.profilePauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.profilePauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.profilePauseSec),
+  zillowPagePauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.pagePauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.pagePauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.pagePauseSec),
+  zillowLocationPauseSec: z
+    .number()
+    .min(ZILLOW_TIMING_LIMITS.locationPauseSec[0])
+    .max(ZILLOW_TIMING_LIMITS.locationPauseSec[1])
+    .default(ZILLOW_TIMING_DEFAULTS.locationPauseSec),
   /** Download new LeadsGhr versions in the background (installed app only). Off: only show that one is available. */
   autoUpdate: z.boolean().default(true),
 })
@@ -174,6 +223,29 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   emailVerifyEhlo: 'verify.example.com',
   emailVerifyPerSession: 8,
   emailVerifyPaceMs: 400,
+  zillowFieldAgent: true,
+  zillowFieldBrokerage: false,
+  zillowFieldType: false,
+  zillowFieldRating: true,
+  zillowFieldPriceRange: true,
+  zillowFieldSales: false,
+  zillowFieldListedIn: false,
+  zillowFieldProfile: true,
+  zillowFieldRole: true,
+  zillowFieldPhone: true,
+  zillowFieldOfficePhone: true,
+  zillowFieldEmail: true,
+  zillowFieldAddress: true,
+  zillowFieldTotalSales: true,
+  zillowFieldAveragePrice: true,
+  zillowFieldExperience: true,
+  zillowProfileMode: 'python',
+  zillowProfileWorkers: ZILLOW_TIMING_DEFAULTS.profileWorkers,
+  zillowProfileShowChrome: true,
+  zillowProfileShowTerminal: true,
+  zillowProfilePauseSec: ZILLOW_TIMING_DEFAULTS.profilePauseSec,
+  zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
+  zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,
 }
 
@@ -435,3 +507,31 @@ export * from './preferences-file'
 export * from './email-templates'
 export * from './scraper'
 export * from './search-timing'
+export * from './zillow'
+
+/** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
+/** Where a dashboard run or event came from; the dashboard shows that tool's or extension's icon. */
+export type DashboardSource = 'search' | 'pipeline' | 'scraper' | 'zillow' | 'export'
+
+export type DashboardStats = {
+  businesses: number
+  withWebsite: number
+  withEmail: number
+  zillowAgents: number
+  zillowProfiles: number
+  profilesToday: number
+  exports: number
+  exportsThisWeek: number
+  exportsLastWeek: number
+  businessesThisWeek: number
+  /** Businesses and Zillow agents first saved this calendar month and last month. */
+  foundThisMonth: number
+  foundLastMonth: number
+  /** Leads found per day over the last 365 days (oldest first). */
+  daily: { date: string; count: number }[]
+  /** Leads found per month over the last 12 months (oldest first, "YYYY-MM"). */
+  monthly: { month: string; count: number }[]
+  topStates: { state: string; count: number }[]
+  recentRuns: { id: string; tool: DashboardSource; title: string; location: string; results: number; percent: number; label: string; at: string }[]
+  events: { tool: DashboardSource; text: string; at: string }[]
+}

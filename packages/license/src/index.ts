@@ -48,6 +48,7 @@ export const LICENSE_PRODUCTS = [
   { id: 'mailer', name: 'LeadsGhr Mailer', short: 'Mailer' },
   { id: 'tracker', name: 'LeadsGhr Tracker', short: 'Tracker' },
   { id: 'scraper', name: 'LeadsGhr Scraper', short: 'Scraper' },
+  { id: 'zillow', name: 'LeadsGhr Zillow', short: 'Zillow' },
 ] as const
 export type LicenseProduct = (typeof LICENSE_PRODUCTS)[number]['id']
 

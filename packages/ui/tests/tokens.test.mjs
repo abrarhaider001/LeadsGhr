@@ -22,11 +22,15 @@ function files(dir, pattern) {
   return out
 }
 // Places where colours are typed into code on purpose: third-party brand logos.
-const ALLOWED_COLOURS = new Map([['packages/app/src/pipeline-provider-icon.tsx', ['#0866FF', '#0A66C2']]])
+const ALLOWED_COLOURS = new Map([
+  ['packages/app/src/pipeline-provider-icon.tsx', ['#0866FF', '#0A66C2']],
+  // Zillow's house mark (third-party brand logo) in Zillow's blue.
+  ['packages/app/src/zillow-mark.tsx', ['#0041D9']],
+])
 const STYLED = [
   'packages/ui/src/styles.css', 'packages/ui/src/globals.css',
   ...files('packages/ui/src', /\.tsx$/), ...files('packages/app/src', /\.tsx?$/),
-  ...files('apps/extension/src', /\.tsx?$/), ...files('apps/mailer-extension/src', /\.tsx?$/), ...files('packages/license/src', /\.tsx?$/), ...files('apps/scraper-extension/src', /\.(tsx?|css)$/),
+  ...files('apps/extension/src', /\.tsx?$/), ...files('apps/mailer-extension/src', /\.tsx?$/), ...files('packages/license/src', /\.tsx?$/), ...files('apps/scraper-extension/src', /\.(tsx?|css)$/), ...files('apps/zillow-extension/src', /\.(tsx?|css)$/),
 ].map((p) => p.replaceAll('\\', '/'))
 
 test('generated token copies match tokens.css', () => {

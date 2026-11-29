@@ -1,4 +1,4 @@
-import type { CrawlRow, Lead } from '@leadsghr/schemas'
+import type { CrawlRow, Lead, ZillowAgentRow } from '@leadsghr/schemas'
 
 const columns = [
   'name',
@@ -62,6 +62,61 @@ export function crawlRowsToCsv(rows: CrawlRow[], startedAt: string, niches: stri
         row.mapsUrl,
         row.source,
         row.emails.join('; '),
+      ]
+        .map(safe)
+        .join(','),
+    ),
+  ]
+  return new TextEncoder().encode('\uFEFF' + lines.join('\r\n') + '\r\n')
+}
+
+const zillowColumns = [
+  'Agent',
+  'Brokerage',
+  'Type',
+  'Rating',
+  'Reviews',
+  'Price range',
+  'Sales last 12 months',
+  'Listed in',
+  'Zillow profile',
+  'Role',
+  'Phone',
+  'Office phone',
+  'Email',
+  'Office address',
+  'Total sales',
+  'Average price',
+  'Years of experience',
+  'Profile read (UTC)',
+  'First seen (UTC)',
+] as const
+/** Zillow Scraper agents as CSV (UTF-8 with BOM, like the crawl exports). */
+export function zillowAgentsToCsv(rows: ZillowAgentRow[]): Uint8Array {
+  const safe = (value: string) => escapeCell(/^[\s]*[=+\-@]/.test(value) ? `'${value}` : value)
+  const lines = [
+    zillowColumns.map(safe).join(','),
+    ...rows.map((row) =>
+      [
+        row.name,
+        row.brokerage,
+        row.team ? 'Team' : 'Agent',
+        row.rating === null ? '' : row.rating.toFixed(1),
+        String(row.reviews),
+        row.priceRange,
+        String(row.salesLast12Months),
+        row.locations.join('; '),
+        row.profileUrl,
+        row.profile?.role ?? '',
+        row.profile?.phone ?? '',
+        row.profile?.officePhone ?? '',
+        row.profile?.email ?? '',
+        row.profile?.address ?? '',
+        row.profile?.totalSales == null ? '' : String(row.profile.totalSales),
+        row.profile?.averagePrice ?? '',
+        row.profile?.experienceYears == null ? '' : String(row.profile.experienceYears),
+        row.profile?.readAt ? row.profile.readAt.replace('T', ' ').slice(0, 19) : '',
+        row.seenAt.replace('T', ' ').slice(0, 19),
       ]
         .map(safe)
         .join(','),

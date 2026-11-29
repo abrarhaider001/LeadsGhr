@@ -25,7 +25,7 @@ const toggle = (items: string[], value: string) =>
   items.includes(value) ? items.filter((item) => item !== value) : [...items, value]
 const countPhrase = (count: number, singular: string) =>
   `${count} ${singular}${count === 1 ? '' : 's'}`
-const pageChoices = (page: number, total: number): (number | 'ellipsis')[] => {
+export const pageChoices = (page: number, total: number): (number | 'ellipsis')[] => {
   if (total <= 9) return Array.from({ length: total }, (_, index) => index + 1)
   const pages = new Set([
     1,
@@ -197,7 +197,7 @@ function ChoiceMark({ selected }: { selected: boolean }) {
   )
 }
 
-function ChoiceTile({
+export function ChoiceTile({
   label,
   selected,
   onClick,
@@ -241,7 +241,7 @@ function ChoiceTile({
   )
 }
 
-function IconAction({
+export function IconAction({
   label,
   disabled,
   onClick,
@@ -266,7 +266,7 @@ function IconAction({
   )
 }
 
-function ChoiceCard({
+export function ChoiceCard({
   title,
   description,
   query,
