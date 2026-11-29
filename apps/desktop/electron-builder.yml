@@ -19,6 +19,9 @@ extraResources:
   # LeadsGhr Zillow: the Zillow Scraper page installs it into C:\LeadsGhr\extensions\leadsghr-zillow (with its Python script).
   - from: ../zillow-extension/leadsghr-zillow.zip
     to: leadsghr-zillow.zip
+  # LeadsGhr's own portable Python (scripts/fetch-python-embed.mjs) for the Zillow profile script, so users need no Python.
+  - from: resources/python
+    to: python
   # The branded uninstall window (setup/LeadsGhrUninstall.cs, built by `pnpm build:uninstall` before packaging).
   - from: setup/out/LeadsGhr-Uninstall.exe
     to: LeadsGhr-Uninstall.exe

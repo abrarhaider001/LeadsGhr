@@ -662,7 +662,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
   - **In the extension, after each page** (`after-each-page`): LeadsGhr Zillow opens each results page's profiles one by one in its own tab before the next results page.
 - **Read profiles** in the results view reads a run's unread profiles (always with the Python script); **Stop profiles** stops after the current batch.
 - At Zillow's Press & Hold page on a profile, reading stops and the unread profiles stay queued. That Chrome is left open so the user can see it.
-- Requires Python 3 on the computer (standard library only).
+- Runs with LeadsGhr's own portable Python 3.14.10, shipped with the installer (the script uses only the standard library), so users install nothing.
 
 #### How it is implemented
 
@@ -684,6 +684,9 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 | Too many profile options, most of which did not work | Desktop worker tabs, "after the location's last page", and "do not open profiles" were kept alongside the working options | Only **With the Python script (batches)** (default) and **In the extension, after each page** remain | d4dbe47 |
 | Preferences reset to defaults after an option was removed | A saved value no longer in the allowed list made the whole preferences file fail validation | `upgradeZillowProfileMode` maps old values in a Zod `preprocess` step (preferences, jobs, settings files); covered by a test | d4dbe47 |
 | Without Python, profile reading failed with no clear reason | The app ran `python` without checking it exists (Windows' Store placeholder `python.exe` also does nothing useful) | `findPython` (`apps/desktop/src/python.ts`) looks for `python`, then `py -3`, and needs a real Python 3 version; **Start** refuses a job in Python mode and **Read profiles** stops with profiles kept queued, both with install instructions or the extension-mode alternative; the script is started with the command that was found | fix/zillow-release-bundle |
+| Users had to install Python themselves before the default profile mode worked | Python is not part of Windows; the script ran with whatever `python` was on PATH | The installer ships Python's official embeddable package (`scripts/fetch-python-embed.mjs` downloads it at build time, pinned to 3.14.10 and the SHA-256 python.org publishes, into `resources\python`); `findPython` uses it first; the launch command is quoted because the install path may contain spaces | fix/zillow-release-bundle |
+| Users could not see which Python reads profiles, or fix a missing one from the app | Python was found silently at run time | **Settings → Preferences → Zillow → Python** shows the version and where it comes from; when none is found, **Install Python** opens a setup-style window that downloads python.org's 3.14.10 installer, checks its published SHA-256, installs it quietly for the current Windows user (no admin), and shows the installed version | fix/zillow-release-bundle |
+| With **Show Chrome** off, the Python script read no profiles (every one "not opened") | Hidden Chrome runs headless, and headless Chrome refuses several addresses on its command line ("Multiple targets are not supported in headless mode") and quits at once | When Chrome is hidden the script starts it empty and opens each profile as a new tab through Chrome's local DevTools connection (`open_tab`); visible Chrome is unchanged. Checked all four Show Chrome / Show the terminal combinations with LeadsGhr's own Python: the windows appear only when turned on, and every profile is read | fix/zillow-release-bundle |
 
 ### Zillow results, jobs, preferences and CSV
 

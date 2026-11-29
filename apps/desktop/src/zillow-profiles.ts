@@ -78,7 +78,8 @@ export function createZillowProfileWorkers({
     // Checked before taking profiles off the queue, so they stay queued until Python is installed.
     const python = await findPython()
     if (!python) throw new Error(PYTHON_MISSING_MESSAGE)
-    const launch = [python.command, ...python.args].join(' ')
+    // Quoted: LeadsGhr's own python.exe sits under the install folder, whose path may contain spaces.
+    const launch = [`"${python.command}"`, ...python.args].join(' ')
     const items = queue.splice(0)
     for (const item of items) queued.delete(item.profileUrl)
     const folder = join(app.getPath('temp'), 'leadsghr-zillow-python')

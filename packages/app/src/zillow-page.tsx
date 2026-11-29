@@ -281,10 +281,10 @@ export function ZillowPage({
           art={<ExtensionInstallSteps firstStep="Select Install LeadsGhr Zillow below" lastStep="Choose its data folder on its page" />}
         >
           Select Install LeadsGhr Zillow, then load C:\LeadsGhr\extensions\leadsghr-zillow in a Chrome profile kept
-          for this. To update, install again and press Reload in chrome://extensions. Reading agent profiles with the
-          Python script also needs Python 3 (python.org).
+          for this. To update, install again and press Reload in chrome://extensions. LeadsGhr brings its own Python for
+          reading agent profiles (Preferences → Zillow → Python).
           <span className="la-zillow-install">
-            <Button type="button" variant="outline" onClick={() => void installExtension()}>
+            <Button type="button" onClick={() => void installExtension()}>
               <Icon name="download" size={16} /> Install LeadsGhr Zillow
             </Button>
           </span>

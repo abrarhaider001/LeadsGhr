@@ -9662,6 +9662,181 @@ a {
   margin-top: var(--ui-space-3);
 }
 
+/* Preferences → Zillow → Python: the version on the right of the option row, as a chip like the Jobs table's
+   status chips (soft brand background, brand text). */
+.la-python-version {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+  padding: var(--ui-space-1) var(--ui-space-3);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  white-space: nowrap;
+}
+
+/* Install Python: a window like LeadsGhr Setup (dot grid, logos, steps, progress) over the page. */
+.la-pyinst-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-6);
+  background: var(--ui-color-overlay);
+}
+.la-pyinst {
+  display: grid;
+  gap: var(--ui-space-3);
+  width: min(520px, 100%);
+  overflow: hidden;
+  padding: 0 var(--ui-space-7) var(--ui-space-6);
+  border-radius: var(--ui-radius-4xl);
+  background: var(--ui-color-surface);
+  box-shadow: var(--ui-shadow-lg);
+}
+.la-pyinst__hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-3);
+  margin: 0 calc(-1 * var(--ui-space-7)) var(--ui-space-2);
+  padding: var(--ui-space-7) 0 var(--ui-space-6);
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--ui-color-primary) 28%, transparent) 1.2px, transparent 1.6px) 0 0 / 14px 14px,
+    radial-gradient(circle at 50% 60%, var(--ui-color-primary-soft), var(--ui-color-surface) 70%);
+}
+.la-pyinst__logo {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--ui-radius-2xl);
+  background: var(--ui-color-surface);
+  box-shadow: var(--ui-shadow-md);
+}
+.la-pyinst__logo.is-python {
+  color: var(--ui-color-primary);
+}
+.la-pyinst__plus {
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-xl);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pyinst h2 {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-2xl);
+  font-weight: var(--ui-weight-semibold);
+  text-align: center;
+}
+.la-pyinst__lead {
+  margin: 0;
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+  text-align: center;
+}
+.la-pyinst__steps {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: var(--ui-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.la-pyinst__steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-2-5) var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-xl);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+}
+.la-pyinst__dot {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pyinst__steps li.is-active {
+  border-color: var(--ui-color-primary);
+  color: var(--ui-color-text);
+}
+.la-pyinst__steps li.is-active .la-pyinst__dot {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
+.la-pyinst__steps li.is-done {
+  color: var(--ui-color-text);
+}
+.la-pyinst__steps li.is-done .la-pyinst__dot {
+  background: var(--ui-color-primary);
+  color: var(--ui-color-on-primary);
+}
+.la-pyinst__steps li.is-error {
+  border-color: var(--ui-color-danger);
+}
+.la-pyinst__steps li.is-error .la-pyinst__dot {
+  background: var(--ui-color-danger);
+  color: var(--ui-color-on-primary);
+}
+.la-pyinst__track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-primary-soft);
+}
+.la-pyinst__fill {
+  height: 100%;
+  background: var(--ui-color-primary);
+  transform-origin: left;
+  transition: transform 0.2s ease;
+}
+/* Python's installer reports no progress: a sliding bar while it runs. */
+.la-pyinst__track.is-busy .la-pyinst__fill {
+  width: 35%;
+  animation: la-pyinst-slide 1.2s ease-in-out infinite;
+}
+@keyframes la-pyinst-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .la-pyinst__track.is-busy .la-pyinst__fill {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.la-pyinst__status {
+  margin: 0;
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+}
+.la-pyinst__status.is-error {
+  color: var(--ui-color-danger);
+}
+.la-pyinst__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  margin-top: var(--ui-space-2);
+}
+
 /* Zillow Scraper: location picker and coverage report under the tiles. */
 .la-zillow-coverage {
   display: flex;
