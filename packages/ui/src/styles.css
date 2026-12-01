@@ -8863,22 +8863,6 @@ a {
   gap: var(--ui-space-3);
   margin-bottom: var(--ui-space-3);
 }
-.la-scraper-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-1-5);
-  padding: var(--ui-space-1-5) var(--ui-space-2-5);
-  border: var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-color-surface);
-  color: var(--ui-color-text);
-  font: inherit;
-  font-size: var(--ui-text-sm);
-  cursor: pointer;
-}
-.la-scraper-back svg {
-  transform: rotate(180deg);
-}
 .la-scraper-state {
   display: inline-flex;
   align-items: center;

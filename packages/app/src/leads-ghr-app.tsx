@@ -567,7 +567,9 @@ export function LeadsGhrApp() {
                 ? () => void showPage(searchOrigin === 'Pipeline' ? 'New Pipeline' : 'New Search')
                 : page === 'Zillow Scraper' && zillowView !== 'overview'
                   ? () => zillowBackRef.current?.()
-                  : undefined
+                  : page === 'Scraper Results'
+                    ? () => void showPage(openScraperJob ? 'LeadsGhr Scraper' : 'New Search')
+                    : undefined
           }
           action={
             page === 'Pipeline' ? (
@@ -720,15 +722,12 @@ export function LeadsGhrApp() {
               key={openScraperJob.jobId}
               existing={openScraperJob}
               preferences={preferences}
-              backLabel="LeadsGhr Scraper"
-              onBack={() => void showPage('LeadsGhr Scraper')}
               onSaved={refreshScraperHistory}
             />
           ) : page === 'Scraper Results' && searchCriteria ? (
             <ScraperResultsPage
               criteria={searchCriteria}
               preferences={preferences}
-              onBack={() => void showPage('New Search')}
               onSaved={refreshScraperHistory}
             />
           ) : page === 'Crawl Results' && searchCriteria ? (
