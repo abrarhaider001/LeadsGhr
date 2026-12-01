@@ -7631,6 +7631,99 @@ a {
   }
 }
 
+/* Page names stay on one line in the full sidebar. */
+.la-sidebar .la-nav button > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Shown only in the icon rail, for submenu items that have no icon in the full sidebar. */
+.la-sidebar-rail-icon {
+  display: none;
+}
+
+/* Narrow desktop window: the sidebar becomes an icon rail so the page keeps its width. */
+@media (max-width: 1100px) {
+  .la-shell {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .la-sidebar {
+    padding-right: var(--ui-space-1-5);
+    padding-left: var(--ui-space-1-5);
+  }
+  .la-brand {
+    justify-content: center;
+    margin-right: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .la-brand-wordmark,
+  .la-sidebar-search,
+  .la-nav-group,
+  .la-sidebar .la-nav button > span,
+  .la-sidebar .la-nav .la-nav-caret,
+  .la-sidebar .la-nav button[aria-current='page']::after,
+  .la-sidebar-footer > span {
+    display: none;
+  }
+  .la-brand-symbol,
+  .la-sidebar-rail-icon {
+    display: block;
+  }
+  .la-sidebar .la-nav {
+    margin: 0;
+    padding: 0;
+  }
+  .la-sidebar .la-nav button,
+  .la-sidebar .la-nav .la-sidebar-settings-children button {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .la-sidebar .la-nav .la-sidebar-settings-children {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .la-sidebar .la-nav .la-sidebar-settings-children button {
+    font-size: 0;
+  }
+  .la-sidebar .la-nav button[aria-current='page']::before,
+  .la-sidebar .la-nav .la-sidebar-settings-children button[aria-current='page']::before {
+    left: 0;
+  }
+  .la-sidebar-footer {
+    width: 100%;
+    justify-content: center;
+    margin-right: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .la-topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--ui-space-3);
+    min-height: 0;
+    padding: var(--ui-space-3) var(--ui-space-4);
+  }
+  .la-topbar-heading {
+    flex: 1 1 160px;
+  }
+  .la-topbar h1,
+  .la-topbar-back {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .la-topbar h1 {
+    font-size: var(--ui-text-2xl);
+  }
+}
+
 /* Splash (and license) background: brand-gradient dot grid with a soft glow behind the content. */
 .la-splash__background.la-splash__dots {
   opacity: 1;

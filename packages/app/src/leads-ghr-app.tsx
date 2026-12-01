@@ -482,18 +482,22 @@ export function LeadsGhrApp() {
                       <div className="la-sidebar-settings-children" id="la-settings-submenu">
                         <button
                           type="button"
+                          title="Preferences"
                           aria-current={page === 'Preferences' ? 'page' : undefined}
                           onClick={() => void showPage('Preferences')}
                         >
+                          <NavIcon className="la-sidebar-rail-icon" name="settings" size={16} />
                           Preferences
                         </button>
                         {/* Local mode (LEADSGHR_MODE=local) has no license, so there is no License page. */}
                         {!(license.state === 'active' && license.local) && (
                           <button
                             type="button"
+                            title="License"
                             aria-current={page === 'License' ? 'page' : undefined}
                             onClick={() => void showPage('License')}
                           >
+                            <NavIcon className="la-sidebar-rail-icon" name="compliance" size={16} />
                             License
                           </button>
                         )}
@@ -520,6 +524,7 @@ export function LeadsGhrApp() {
                           <button
                             key={child}
                             type="button"
+                            title={child}
                             aria-current={page === child ? 'page' : undefined}
                             onClick={() => void showPage(child)}
                           >
