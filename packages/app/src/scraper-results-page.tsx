@@ -20,20 +20,17 @@ const SYNC_MS = 3000
  * as a new job; from the job list on the LeadsGhr Scraper page (`existing`) it opens a job sent earlier. Either way it
  * then reads the results the Scraper saves (every few seconds) into the job's search run, shown in the usual table
  * with the search box and the Source column. The extension does the searching; this page only shows what arrived.
+ * The page header's back control returns to LeadsGhr Scraper or New Search.
  */
 export function ScraperResultsPage({
   criteria,
   existing,
   preferences,
-  onBack,
-  backLabel = 'New Search',
   onSaved,
 }: {
   criteria?: SearchCriteria
   existing?: { jobId: string; runId: string; searches: number }
   preferences: DesktopPreferences
-  onBack(): void
-  backLabel?: string
   onSaved?(): void
 }) {
   const [job, setJob] = useState<{ jobId: string; runId: string } | null>(existing ?? null)
@@ -144,9 +141,6 @@ export function ScraperResultsPage({
   return (
     <section className="la-maps-results la-scraper-results">
       <div className="la-scraper-head">
-        <button type="button" className="la-scraper-back" onClick={onBack}>
-          <Icon name="chevron" size={14} /> {backLabel}
-        </button>
         <span className={`la-scraper-state${state === 'blocked' ? ' is-warning' : state === 'finished' ? ' is-done' : ''}`}>
           <NavIcon name="scraper" size={16} />
           {state === 'finished'

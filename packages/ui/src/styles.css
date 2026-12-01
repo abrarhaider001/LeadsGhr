@@ -8956,22 +8956,6 @@ a {
   gap: var(--ui-space-3);
   margin-bottom: var(--ui-space-3);
 }
-.la-scraper-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-1-5);
-  padding: var(--ui-space-1-5) var(--ui-space-2-5);
-  border: var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-color-surface);
-  color: var(--ui-color-text);
-  font: inherit;
-  font-size: var(--ui-text-sm);
-  cursor: pointer;
-}
-.la-scraper-back svg {
-  transform: rotate(180deg);
-}
 .la-scraper-state {
   display: inline-flex;
   align-items: center;
@@ -9939,8 +9923,28 @@ a {
 .la-zillow-more {
   align-self: center;
 }
-.la-zillow-back {
-  align-self: flex-start;
+/* Zillow results: the description on the left and the run state on the right, one line. */
+.la-zillow-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  margin-bottom: var(--ui-space-3);
+}
+.la-zillow-status-line .la-maps-scan-status {
+  flex: 1;
+  min-width: 0;
+}
+.la-zillow-status-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.la-zillow-status-line .la-scraper-state {
+  flex: none;
+  white-space: nowrap;
 }
 /* Zillow results table: the New Search Locations pager under the table. */
 .la-zillow-pager {
