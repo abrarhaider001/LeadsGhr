@@ -9846,9 +9846,6 @@ a {
 .la-zillow-more {
   align-self: center;
 }
-.la-zillow-back {
-  align-self: flex-start;
-}
 /* Zillow results table: the New Search Locations pager under the table. */
 .la-zillow-pager {
   flex: none;

@@ -137,6 +137,7 @@ export function LeadsGhrApp() {
   const downloadTrackerRef = useRef<(() => void) | null>(null)
   const downloadScraperRef = useRef<(() => void) | null>(null)
   const zillowActionRef = useRef<(() => void) | null>(null)
+  const zillowBackRef = useRef<(() => void) | null>(null)
   const [zillowOpen, setZillowOpen] = useState(false)
   const [zillowView, setZillowView] = useState<ZillowView>('overview')
   const [crawlExport, setCrawlExport] = useState<{
@@ -564,7 +565,9 @@ export function LeadsGhrApp() {
               ? () => searchBackRef.current?.()
               : page === 'Crawl Results'
                 ? () => void showPage(searchOrigin === 'Pipeline' ? 'New Pipeline' : 'New Search')
-                : undefined
+                : page === 'Zillow Scraper' && zillowView !== 'overview'
+                  ? () => zillowBackRef.current?.()
+                  : undefined
           }
           action={
             page === 'Pipeline' ? (
@@ -595,7 +598,7 @@ export function LeadsGhrApp() {
               <Button type="button" onClick={() => downloadScraperRef.current?.()}>
                 <Icon name="download" size={16} /> Download extension ZIP
               </Button>
-            ) : page === 'Zillow Scraper' ? (
+            ) : page === 'Zillow Scraper' && (zillowView === 'overview' || zillowOpen) ? (
               <Button type="button" onClick={() => zillowActionRef.current?.()}>
                 {zillowOpen ? (
                   <>
@@ -603,7 +606,7 @@ export function LeadsGhrApp() {
                   </>
                 ) : (
                   <>
-                    <Icon name="play" size={16} /> {zillowView === 'setup' ? 'Start' : 'Start scraping'}
+                    <Icon name="play" size={16} /> Start scraping
                   </>
                 )}
               </Button>
@@ -658,6 +661,7 @@ export function LeadsGhrApp() {
             <ZillowPage
               preferences={preferences}
               actionRef={zillowActionRef}
+              backRef={zillowBackRef}
               onStatusChange={(status: ZillowStatus) => setZillowOpen(status.open)}
               onViewChange={setZillowView}
             />
