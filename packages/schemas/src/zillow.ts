@@ -17,10 +17,17 @@ export const ZILLOW_TIMING_LIMITS = {
   pagePauseSec: [10, 120],
   locationPauseSec: [15, 300],
   profilePauseSec: [5, 120],
-  /** Profile tabs the desktop app reads at the same time (its own Chrome). */
-  profileWorkers: [1, 8],
+  /** Profile tabs the desktop app reads at the same time (its own Chrome). Above 4, Zillow's check page appears after a few batches. */
+  profileWorkers: [1, 4],
 } as const
-export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10, profileWorkers: 4 } as const
+export const ZILLOW_TIMING_DEFAULTS = { pagePauseSec: 20, locationPauseSec: 30, profilePauseSec: 10, profileWorkers: 2 } as const
+
+/** Saved settings from when 8 tabs were allowed: 5–8 become 4, the new highest. Values already in range stay. */
+export function clampZillowProfileWorkers(value: unknown): unknown {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value
+  const [low, high] = ZILLOW_TIMING_LIMITS.profileWorkers
+  return Math.min(high, Math.max(low, Math.round(value)))
+}
 
 /**
  * Who opens agents' profiles (owner's choice, 2026-11-29: these two only). python: the Python script installed with
