@@ -62,9 +62,10 @@ const errorText = (error: unknown) =>
   String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, '')
 
 /**
- * Zillow Scraper results, laid out like New Search's results (Scraper Results): the run state, a status line, then the
- * agent count, search box, and Export CSV above the shared table. The page header's back control returns to the
- * overview. Rows are the agents saved in the run, refreshed whenever the scraper reports progress.
+ * Zillow Scraper results, laid out like New Search's results (Scraper Results): one status row (the description on the
+ * left, the run state on the right), then the agent count, search box, and Export CSV above the shared table. The page
+ * header's back control returns to the overview. Rows are the agents saved in the run, refreshed whenever the scraper
+ * reports progress.
  */
 export function ZillowResultsView({
   runId,
@@ -158,7 +159,11 @@ export function ZillowResultsView({
 
   return (
     <section className="la-maps-results la-scraper-results">
-      <div className="la-scraper-head">
+      <div className="la-zillow-status-line">
+        <p className={`la-maps-scan-status${error ? ' la-scraper-error' : ''}`} aria-live="polite" title={status}>
+          {!error && running && <span className="la-crawler-dot" />}
+          <span className="la-zillow-status-text">{status}</span>
+        </p>
         <span
           className={`la-scraper-state${live?.state === 'blocked' || live?.state === 'failed' ? ' is-warning' : live?.state === 'done' ? ' is-done' : ''}`}
         >
@@ -170,10 +175,6 @@ export function ZillowResultsView({
             : 'Saved run'}
         </span>
       </div>
-      <p className={`la-maps-scan-status${error ? ' la-scraper-error' : ''}`} aria-live="polite">
-        {!error && running && <span className="la-crawler-dot" />}
-        {status}
-      </p>
       {profileLine ? (
         <p className={`la-maps-scan-status${work?.state === 'blocked' ? ' la-scraper-error' : ''}`} aria-live="polite">
           {work?.state === 'running' && <span className="la-crawler-dot" />}

@@ -9846,6 +9846,29 @@ a {
 .la-zillow-more {
   align-self: center;
 }
+/* Zillow results: the description on the left and the run state on the right, one line. */
+.la-zillow-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  margin-bottom: var(--ui-space-3);
+}
+.la-zillow-status-line .la-maps-scan-status {
+  flex: 1;
+  min-width: 0;
+}
+.la-zillow-status-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.la-zillow-status-line .la-scraper-state {
+  flex: none;
+  white-space: nowrap;
+}
 /* Zillow results table: the New Search Locations pager under the table. */
 .la-zillow-pager {
   flex: none;
