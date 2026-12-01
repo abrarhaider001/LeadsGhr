@@ -2,7 +2,7 @@
 
 The desktop app writes a job file and runs:  python leadsghr_zillow_profiles.py <job.json>
 The job file holds the profiles to read and the settings:
-  {"profiles": [{"profileUrl": "...", "name": "..."}], "batch": 4, "pause": 10, "loadWait": 14,
+  {"profiles": [{"profileUrl": "...", "name": "..."}], "batch": 2, "pause": 10, "loadWait": 14,
    "showChrome": true, "chrome": "C:\\...\\chrome.exe", "chromeProfile": "C:\\LeadsGhr\\data\\chrome-python",
    "output": "C:\\...\\results.jsonl", "stopFile": "C:\\...\\stop"}
 
@@ -134,7 +134,7 @@ def same_profile(a, b):
 def main():
     job = json.load(open(sys.argv[1], encoding='utf-8'))
     profiles = job['profiles']
-    batch_size = max(1, int(job.get('batch', 4)))
+    batch_size = max(1, min(4, int(job.get('batch', 2))))
     pause = float(job.get('pause', 10))
     load_wait = float(job.get('loadWait', 14))
     output = open(job['output'], 'a', encoding='utf-8')

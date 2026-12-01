@@ -197,13 +197,23 @@ test('Removed Zillow profile options are read as their nearest current option', 
   assert.equal(upgradeZillowProfileMode('desktop'), 'python')
   assert.equal(upgradeZillowProfileMode('off'), 'python')
   // A saved preferences file with a removed value still loads (it is not reset to the defaults).
+  assert.equal(defaultDesktopPreferences.zillowProfileWorkers, 2)
   const saved = desktopPreferencesSchema.parse({ ...defaultDesktopPreferences, zillowProfileMode: 'off', zillowProfileWorkers: 6 })
   assert.equal(saved.zillowProfileMode, 'python')
-  assert.equal(saved.zillowProfileWorkers, 6)
+  assert.equal(saved.zillowProfileWorkers, 4)
+  const kept = desktopPreferencesSchema.parse({ ...defaultDesktopPreferences, zillowProfileWorkers: 2 })
+  assert.equal(kept.zillowProfileWorkers, 2)
   // An exported settings file with a removed value imports as the nearest option.
   const imported = applyPreferencesFile(
-    { app: 'LeadsGhr', kind: 'preferences', version: 1, exportedAt: '2026-11-29T00:00:00.000Z', preferences: { zillowProfileMode: 'after-location' } },
+    {
+      app: 'LeadsGhr',
+      kind: 'preferences',
+      version: 1,
+      exportedAt: '2026-11-29T00:00:00.000Z',
+      preferences: { zillowProfileMode: 'after-location', zillowProfileWorkers: 8 },
+    },
     defaultDesktopPreferences,
   )
   assert.equal(imported.preferences.zillowProfileMode, 'after-each-page')
+  assert.equal(imported.preferences.zillowProfileWorkers, 4)
 })
