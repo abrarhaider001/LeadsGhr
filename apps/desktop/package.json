@@ -2,6 +2,8 @@
     "name": "@leadsghr/desktop",
     "version": "0.1.0",
     "description": "LeadsGhr: find public businesses and build local lead lists.",
+    "homepage": "https://github.com/abrarhaider001/LeadsGhr",
+    "author": "LeadsGhr",
     "private": true,
     "type": "module",
     "scripts": {
