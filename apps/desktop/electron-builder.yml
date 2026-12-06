@@ -48,6 +48,8 @@ linux:
     - deb
   icon: resources/leadsghr-icon.png
   category: Office
+  # The program's file name (the package name @leadsghr/desktop cannot be a Linux file name).
+  executableName: leadsghr
   # Same name in every release, so the download link stays the same.
   artifactName: LeadsGhr-${arch}.${ext}
   maintainer: LeadsGhr
