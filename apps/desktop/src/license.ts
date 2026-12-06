@@ -27,7 +27,11 @@ const installationFile = () => leadsGhrDataFile('installation.bin')
 
 function encrypt(value: string): Buffer {
   if (!safeStorage.isEncryptionAvailable())
-    throw new Error('Windows encryption is unavailable, so the license cannot be stored safely.')
+    throw new Error(
+      process.platform === 'win32'
+        ? 'Windows encryption is unavailable, so the license cannot be stored safely.'
+        : 'The system keyring is unavailable (for example GNOME Keyring or KWallet), so the license cannot be stored safely.',
+    )
   return safeStorage.encryptString(value)
 }
 

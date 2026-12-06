@@ -14,6 +14,9 @@ importers:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.5
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       png-to-ico:
         specifier: ^3.0.2
         version: 3.0.2
@@ -29,6 +32,9 @@ importers:
       better-sqlite3:
         specifier: ^12.2.0
         version: 12.11.1
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
     devDependencies:
       '@electron/rebuild':
         specifier: ^4.2.1
@@ -348,6 +354,10 @@ importers:
       zod:
         specifier: ^4.1.12
         version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
 
   packages/ui:
     dependencies:
@@ -4977,7 +4987,6 @@ snapshots:
       esbuild: 0.28.2
     optionalDependencies:
       fsevents: 2.3.3
-    optional: true
 
   tunnel-agent@0.6.0:
     dependencies:

@@ -7,12 +7,19 @@
 // that version's release page, and run this script again (it replaces the folder when the version differs).
 //
 // Runs before every desktop build (apps/desktop package.json "build"); skips the download when the folder already
-// holds this version. The folder is build output and is not committed (.gitignore).
+// holds this version. The folder is build output and is not committed (.gitignore). Windows only: on Linux LeadsGhr
+// uses the system's own python3 (apps/desktop/src/python.ts), so nothing is downloaded.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { unzipInto } from './lib/leadsghr-files.mjs'
+
+if (process.platform !== 'win32') {
+  console.log('Not Windows: LeadsGhr uses the system python3 here, so no Python is downloaded.')
+  process.exit(0)
+}
 
 const VERSION = '3.14.10'
 const SHA256 = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
@@ -40,9 +47,7 @@ mkdirSync(target, { recursive: true })
 const zipPath = join(target, '..', `python-${VERSION}-embed-amd64.zip`)
 writeFileSync(zipPath, zip)
 try {
-  // Windows' own tar (bsdtar) unpacks ZIP files; the full path avoids another tar earlier on PATH (Git's).
-  const tar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-  execFileSync(tar, ['-xf', zipPath, '-C', target], { stdio: 'inherit' })
+  unzipInto(zipPath, target)
 } finally {
   rmSync(zipPath, { force: true })
 }

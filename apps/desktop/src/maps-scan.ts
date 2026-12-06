@@ -37,16 +37,31 @@ export type MapsScanEvent =
   | { type: 'done'; count: number }
   | { type: 'error'; text: string }
 
+/** Linux: Google Chrome's usual install paths, then Chromium (system package or snap). */
+const LINUX_CHROME = [
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/opt/google/chrome/chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/snap/bin/chromium',
+]
+
+/** Google Chrome on this computer: its standard Windows folders, or the usual Linux paths. */
 export function chromePath(): string {
-  const roots = [
-    process.env.PROGRAMFILES,
-    process.env['PROGRAMFILES(X86)'],
-    process.env.LOCALAPPDATA,
-  ].filter((value): value is string => Boolean(value))
-  const installed = roots
-    .map((root) => join(root, 'Google/Chrome/Application/chrome.exe'))
-    .find(existsSync)
-  if (!installed) throw new Error('Google Chrome is not installed in a standard location')
+  const candidates =
+    process.platform === 'win32'
+      ? [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA]
+          .filter((value): value is string => Boolean(value))
+          .map((root) => join(root, 'Google/Chrome/Application/chrome.exe'))
+      : LINUX_CHROME
+  const installed = candidates.find(existsSync)
+  if (!installed)
+    throw new Error(
+      process.platform === 'win32'
+        ? 'Google Chrome is not installed in a standard location'
+        : 'Google Chrome (or Chromium) was not found. Install Google Chrome, for example from google.com/chrome.',
+    )
   return installed
 }
 export const wait = (ms: number, signal: AbortSignal) =>

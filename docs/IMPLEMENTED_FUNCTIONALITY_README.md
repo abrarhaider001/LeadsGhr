@@ -504,7 +504,7 @@ Known limits (from the guide): counts are "observed image loads", not reads, bec
 One command per extension builds it and puts both a ZIP and a ready-to-load folder side by side in `C:\LeadsGhr\extensions` (for example `leadsghr-mailer.zip` and `leadsghr-mailer\`). The owner loads the folder once with **Load unpacked** and afterwards only presses **Reload**; because the folder path never changes, Chrome keeps the same extension ID and its saved data.
 
 **How it is implemented**
-1. Commands: `pnpm.cmd build:extension` runs `scripts/package-extension.ps1` (Tracker); `pnpm.cmd build:mailer-extension` runs `scripts/package-mailer-extension.ps1` (Mailer). Scraper and Zillow have matching scripts.
+1. Commands: `pnpm build:extensions` builds all four; `build:extension` (Tracker), `build:mailer-extension`, `build:scraper-extension`, and `build:zillow-extension` build one. All run `scripts/package-extension.mjs <name>` (Node, Windows and Linux; it replaced the four PowerShell scripts and `expand-extension-zip.ps1` in December 2026).
 2. Each script: builds the extension (Vite) into `dist`, checks `manifest.json` exists, compresses `dist` to the repository ZIP (`apps/mailer-extension/leadsghr-mailer.zip`, `apps/extension/leadsghr-tracker.zip`), copies it to `C:\LeadsGhr\extensions\`, empties the same-named folder **except its `data` folder**, and unpacks the ZIP there with `Expand-ExtensionZip` (`scripts/expand-extension-zip.ps1`). The Mailer script also makes sure `data\` exists.
 3. `Expand-ExtensionZip` uses .NET `ZipFile` directly, refuses any ZIP entry that would land outside the target folder, and never overwrites an existing file under `data/`.
 4. Local mode: if `LEADSGHR_MODE=local` in `.env` (read by `scripts/local-mode.mjs`), the build has no license check, so the ZIP goes to a temporary file and only `C:\LeadsGhr\extensions` is updated; the committed ZIP that ships to users stays untouched.
@@ -1201,3 +1201,28 @@ Found while writing this guide; these files were not changed yet:
 - `docs/components/COMPONENTS_README.md` still mentions "light lavender borders, purple accents" and a "light purple" open-item style in some places.
 - The disabled Reset Password block on the Profile page refers to "Supabase sign-in", which license keys replaced.
 - AGENTS.md lists four license product slots, but the code also has `zillow`.
+
+## Part 5: Windows and Linux
+
+LeadsGhr runs on both since December 2026 (`feature/linux-support`).
+
+| Area | Windows | Linux |
+| --- | --- | --- |
+| LeadsGhr folder (data, exports, extensions, settings) | `C:\LeadsGhr` | `~/LeadsGhr` (`apps/desktop/src/paths.ts`, `scripts/lib/leadsghr-files.mjs`) |
+| Installer and updates | Branded `LeadsGhr-Setup.exe` web installer, auto-update | `LeadsGhr-x86_64.AppImage` (auto-updates through `latest-linux.yml`) and `LeadsGhr-amd64.deb`, built by the release workflow's `linux` job and added to the same release |
+| Uninstall window | Branded window that can keep the data | None (delete the AppImage, or `sudo apt remove`); `~/LeadsGhr` stays |
+| Extension builds | `scripts/package-extension.mjs` (Node, fflate for ZIPs) | Same script |
+| Google Chrome | Program Files and LocalAppData | `/usr/bin/google-chrome(-stable)`, `/opt/google/chrome/chrome`, then Chromium (`chromePath` in `apps/desktop/src/maps-scan.ts`) |
+| Python for Zillow profiles | LeadsGhr's own 3.14.10, or **Install Python** | The system `python3`; Preferences shows `sudo apt install python3` when it is missing |
+| Terminal for the Python script | `cmd start` (Windows Terminal) | The first of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `xterm` found; none found: hidden |
+| Closing the script's Chrome | `taskkill /T` | Its process group (`start_chrome` / `close_chrome` in the script) |
+| Install LeadsGhr Zillow | fflate unpacking (`apps/desktop/src/unzip.ts`) | Same |
+| License storage | Windows per-user encryption | The system keyring through Electron `safeStorage` |
+
+| Problem | Cause | Fix | Commit |
+| --- | --- | --- | --- |
+| The project could not be built or packaged on Linux | Extension packaging, ZIP unpacking, and the Python download used PowerShell, `Expand-Archive`/.NET, and Windows `tar.exe` | One Node packaging script and shared helpers using fflate for ZIPs; the Python download is skipped on Linux | feature/linux-support |
+| Data would go to an odd folder on Linux | Only Windows had a fixed LeadsGhr folder (others used Documents) | `~/LeadsGhr` on Linux, the same in the app and the build scripts | feature/linux-support |
+| Chrome was not found on Linux | Only Windows install folders were searched | Linux paths for Google Chrome and Chromium | feature/linux-support |
+| Zillow profile reading could not start or close Chrome on Linux | `cmd start`, the `py` launcher, and `taskkill` are Windows-only | Linux terminals, `python3`, and closing Chrome's process group | feature/linux-support |
+| Messages and extension pages showed `C:\LeadsGhr` on Linux | Paths were written into the text | Messages use the real folder; the extensions show `~/LeadsGhr/...` when Chrome runs on Linux | feature/linux-support |

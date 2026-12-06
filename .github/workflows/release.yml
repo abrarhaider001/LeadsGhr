@@ -97,4 +97,54 @@ jobs:
 
             **Updates:** LeadsGhr 0.1.3 and later update themselves: they show a banner when a new release is available, download it (automatically unless turned off in Settings → Preferences → Updates), and offer to restart.
 
+            **Linux:** download `LeadsGhr-x86_64.AppImage`, make it executable (`chmod +x LeadsGhr-x86_64.AppImage`) and run it, or install `LeadsGhr-amd64.deb` on Ubuntu or Debian (`sudo apt install ./LeadsGhr-amd64.deb`). The AppImage updates itself like the Windows app. Data is kept in `~/LeadsGhr`. Needs Google Chrome, and Python 3 (`sudo apt install python3`) for reading Zillow agent profiles.
+
             **Needs:** Windows and Google Chrome. The Chrome extensions are downloaded from inside the app (LeadsGhr Mailer, LeadsGhr Tracker, and LeadsGhr Scraper pages); LeadsGhr Zillow is installed from the Zillow Scraper page. LeadsGhr brings its own Python (3.14) for reading Zillow agent profiles; nothing else to install.
+
+  # The same release for Linux: an AppImage (updates itself through latest-linux.yml) and a .deb, added to the release
+  # the Windows job published (same version and tag).
+  linux:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Set release version
+        run: |
+          version="0.1.${{ github.run_number }}"
+          (cd apps/desktop && npm pkg set version="$version")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Chrome extensions
+        run: pnpm build:extensions
+
+      - name: Build Linux app
+        run: pnpm build:linux
+
+      - name: Check release files
+        run: |
+          dir=apps/desktop/dist-installer
+          for file in LeadsGhr-x86_64.AppImage LeadsGhr-amd64.deb latest-linux.yml; do
+            test -f "$dir/$file" || { echo "Missing release file: $file"; exit 1; }
+          done
+          grep -q "version: $VERSION" "$dir/latest-linux.yml" || { echo 'latest-linux.yml has the wrong version.'; exit 1; }
+
+      - name: Add Linux files to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          files: |
+            apps/desktop/dist-installer/LeadsGhr-x86_64.AppImage
+            apps/desktop/dist-installer/LeadsGhr-amd64.deb
+            apps/desktop/dist-installer/latest-linux.yml

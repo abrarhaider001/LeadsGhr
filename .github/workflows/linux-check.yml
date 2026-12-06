@@ -1,0 +1,74 @@
+name: Linux check
+
+# Builds and tests LeadsGhr on Linux (GitHub's Ubuntu machine) without publishing anything: typecheck and tests, the
+# four extensions, the Linux app (AppImage and .deb), the Zillow profile script with Chrome shown and hidden, and the
+# built app on a virtual screen. The screenshot and the AppImage are kept as downloadable files of the run.
+on:
+  push:
+    branches: [feature/linux-support]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Linux tools (virtual screen, xterm, Python 3)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth x11-utils xterm python3 >/dev/null
+          google-chrome --version
+          python3 --version
+          # Ubuntu 24.04 blocks the user namespaces Chrome's and Electron's sandbox need, unless AppArmor allows them.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Tests
+        run: |
+          pnpm --filter @leadsghr/ui test
+          pnpm --filter @leadsghr/schemas test
+
+      - name: Build all four extensions
+        run: |
+          pnpm build:extensions
+          ls ~/LeadsGhr/extensions
+
+      - name: Build the Linux app
+        run: |
+          pnpm build:linux
+          ls -la apps/desktop/dist-installer
+          cat apps/desktop/dist-installer/latest-linux.yml
+          ls apps/desktop/dist-installer/linux-unpacked/resources
+
+      - name: Zillow profile script (Chrome and terminal shown and hidden)
+        run: |
+          Xvfb :99 -screen 0 1600x1000x24 &
+          sleep 2
+          DISPLAY=:99 node scripts/linux-check/zillow-script.mjs
+
+      - name: LeadsGhr app on a virtual screen
+        run: DISPLAY=:99 node scripts/linux-check/app.mjs
+
+      - name: Keep the screenshot and the AppImage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-check
+          path: |
+            linux-check-app.png
+            apps/desktop/dist-installer/LeadsGhr-x86_64.AppImage
+          if-no-files-found: warn

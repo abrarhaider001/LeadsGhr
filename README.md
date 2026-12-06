@@ -60,6 +60,8 @@ pnpm run build:extensions
 
 In `production`, the license screen appears after the splash only when this computer has no active license yet. Once a key is activated (stored in `C:\LeadsGhr\data\license.bin`), LeadsGhr opens straight into the workspace, and **Settings → License** shows the key.
 
+**Linux.** LeadsGhr runs on Linux too (tested on Debian 12). Install Node 22, pnpm (`corepack enable`), Google Chrome, and Python 3 (`sudo apt install python3`, for Zillow profiles), then use the same commands (`pnpm install`, `pnpm dev`, `pnpm build:extensions`). Data lives in `~/LeadsGhr` instead of `C:\LeadsGhr`, and the license is kept in the system keyring (GNOME Keyring or KWallet). `pnpm build:linux` builds `LeadsGhr-x86_64.AppImage` (runs without installing and updates itself) and `LeadsGhr-amd64.deb` in `apps/desktop/dist-installer`; every release on GitHub includes both. The branded setup and uninstall windows, the bundled Python, and **Install Python** are Windows-only.
+
 **One-off without editing `.env` (PowerShell).** A variable set in the terminal overrides `.env` for that terminal only:
 
 ```

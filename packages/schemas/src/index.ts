@@ -517,7 +517,13 @@ export * from './zillow'
 
 /** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
 /** The Python the Zillow profile script runs with: LeadsGhr's own (bundled), one installed on the PC, or none. */
-export type PythonStatus = { version: string | null; source: 'bundled' | 'system' | null; installing: boolean }
+export type PythonStatus = {
+  version: string | null
+  source: 'bundled' | 'system' | null
+  installing: boolean
+  /** Install Python is offered (Windows only; on Linux Python comes from the package manager). */
+  canInstall: boolean
+}
 
 /** Progress of Install Python on the Zillow Scraper page (download, fingerprint check, quiet install). */
 export type PythonInstallEvent = {
