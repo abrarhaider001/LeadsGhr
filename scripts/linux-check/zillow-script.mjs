@@ -2,7 +2,7 @@
 // Linux: runs the real Zillow profile script with the system python3 against fake profile pages served locally (no
 // Zillow), for Show Chrome on/off and Show the terminal on/off (xterm, as the app does when it is the terminal found),
 // then checks the windows on the virtual screen, the profiles read, and that Chrome was closed afterwards.
-import { execSync, spawn } from 'node:child_process'
+import { execFileSync, execSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,9 +25,10 @@ const windows = () => {
     return ''
   }
 }
+/** Chrome processes still using this test's profile (pgrep without a shell, so the search does not count itself). */
 const running = (marker) => {
   try {
-    return execSync(`pgrep -f -- "${marker}" | wc -l`, { encoding: 'utf8' }).trim()
+    return String(execFileSync('pgrep', ['-f', '--', marker], { encoding: 'utf8' }).trim().split(/\s+/).filter(Boolean).length)
   } catch {
     return '0'
   }
