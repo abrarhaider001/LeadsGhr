@@ -399,8 +399,8 @@ function SettingsTransfer({
               <>
                 <strong>Settings exported</strong>
                 <span>
-                  {plural(notice.count, 'setting')} saved as {fileName(notice.path)} in
-                  C:\LeadsGhr\settings. Send this file to share them.
+                  {plural(notice.count, 'setting')} saved as {fileName(notice.path)} in{' '}
+                  {notice.path.replace(/[\\/][^\\/]*$/, '')}. Send this file to share them.
                 </span>
               </>
             )}

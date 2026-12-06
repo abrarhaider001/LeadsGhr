@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import type { PythonInstallEvent, PythonStatus } from '@leadsghr/schemas'
 
 /**
- * Finds Python 3 for the Zillow profile script (profile mode "python"). LeadsGhr ships its own portable Python
+ * Finds Python 3 for the Zillow profile script (profile mode "python"). On Linux it uses the system's `python3`
+ * (then `python`), and Install Python is not offered: Python comes from the package manager. On Windows LeadsGhr ships its own portable Python
  * (python.org's embeddable package, put in place by scripts/fetch-python-embed.mjs and installed as
  * resources\python), so it is used first and users install nothing. Then a Python installed for this Windows user by
  * **Install Python** on the Zillow Scraper page (its default folder, which works before PATH is reloaded), then
@@ -16,8 +17,13 @@ import type { PythonInstallEvent, PythonStatus } from '@leadsghr/schemas'
  */
 export type PythonCommand = { command: string; args: string[]; version: string; bundled: boolean }
 
-export const PYTHON_MISSING_MESSAGE =
-  "LeadsGhr's own Python for reading Zillow agent profiles is missing, and no other Python 3 was found on this PC. " +
+const WINDOWS = process.platform === 'win32'
+
+export const PYTHON_MISSING_MESSAGE = !WINDOWS
+  ? 'Python 3 is needed to read Zillow agent profiles with the Python script, and it was not found on this computer. ' +
+    'Install it with your package manager (for example: sudo apt install python3), then try again. ' +
+    'Or choose Preferences → Zillow → Read agent profiles → In the extension, after each page.'
+  : "LeadsGhr's own Python for reading Zillow agent profiles is missing, and no other Python 3 was found on this PC. " +
   'Select Install Python on the Zillow Scraper page (or reinstall LeadsGhr), then try again. ' +
   'Or choose Preferences → Zillow → Read agent profiles → In the extension, after each page.'
 
@@ -58,12 +64,17 @@ function versionOf(command: string, args: string[]) {
 export async function findPython(): Promise<PythonCommand | null> {
   if (found) return found
   const candidates: Omit<PythonCommand, 'version'>[] = []
-  for (const [path, bundled] of [
-    [bundledPythonPath(), true],
-    [userPythonPath(), false],
-  ] as const)
-    if (existsSync(path)) candidates.push({ command: path, args: [], bundled })
-  candidates.push({ command: 'python', args: [], bundled: false }, { command: 'py', args: ['-3'], bundled: false })
+  if (WINDOWS) {
+    for (const [path, bundled] of [
+      [bundledPythonPath(), true],
+      [userPythonPath(), false],
+    ] as const)
+      if (existsSync(path)) candidates.push({ command: path, args: [], bundled })
+    candidates.push({ command: 'python', args: [], bundled: false }, { command: 'py', args: ['-3'], bundled: false })
+  } else {
+    // Linux: the system's Python 3 (installed on almost every distribution); LeadsGhr does not bring one.
+    candidates.push({ command: 'python3', args: [], bundled: false }, { command: 'python', args: [], bundled: false })
+  }
   for (const candidate of candidates) {
     const version = await versionOf(candidate.command, candidate.args)
     if (version) return (found = { ...candidate, version })
@@ -74,8 +85,8 @@ export async function findPython(): Promise<PythonCommand | null> {
 async function status(): Promise<PythonStatus> {
   const python = await findPython()
   return python
-    ? { version: python.version, source: python.bundled ? 'bundled' : 'system', installing }
-    : { version: null, source: null, installing }
+    ? { version: python.version, source: python.bundled ? 'bundled' : 'system', installing, canInstall: WINDOWS }
+    : { version: null, source: null, installing, canInstall: WINDOWS }
 }
 
 let installing = false
@@ -147,7 +158,8 @@ export function registerPythonIpc() {
   })
   ipcMain.handle('leadsghr:python:install', async (event) => {
     const window = owner(event)
-    if (installing) return status()
+    // Install Python downloads python.org's Windows installer; on Linux Python comes from the package manager.
+    if (installing || !WINDOWS) return status()
     installing = true
     const send = (message: PythonInstallEvent) => {
       if (!window.isDestroyed()) window.webContents.send('leadsghr:python:install:event', message)

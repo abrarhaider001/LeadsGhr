@@ -77,3 +77,6 @@ apps/desktop/electron.vite.config.*.mjs
 # Supabase CLI local state (linked project, pooler URL)
 supabase/.temp/
 
+
+# Python bytecode
+__pycache__/

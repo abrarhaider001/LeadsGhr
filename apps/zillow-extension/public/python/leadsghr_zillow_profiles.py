@@ -53,6 +53,29 @@ def open_tab(url):
         return json.load(response)
 
 
+def start_chrome(args):
+    """Starts Chrome. On Linux it gets its own process group, so close_chrome can stop it with all its helpers."""
+    if os.name == 'nt':
+        return subprocess.Popen(args)
+    return subprocess.Popen(args, start_new_session=True)
+
+
+def close_chrome(chrome):
+    """Closes this Chrome and its helper processes (Windows: taskkill /T; Linux: its process group)."""
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(chrome.pid), '/T', '/F'], capture_output=True)
+        return
+    import signal
+    try:
+        os.killpg(os.getpgid(chrome.pid), signal.SIGTERM)
+        chrome.wait(timeout=10)
+    except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(os.getpgid(chrome.pid), signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
 def chrome_alive():
     try:
         tab_list()
@@ -160,11 +183,11 @@ def main():
             '--new-window',
         ]
         if job.get('showChrome', True):
-            chrome = subprocess.Popen(args + [item['profileUrl'] for item in batch])
+            chrome = start_chrome(args + [item['profileUrl'] for item in batch])
         else:
             # Hidden Chrome (headless) refuses several addresses on its command line ("Multiple targets are not
             # supported in headless mode") and quits, so it starts empty and each profile opens as a new tab.
-            chrome = subprocess.Popen(args + ['--headless=new', '--disable-gpu', 'about:blank'])
+            chrome = start_chrome(args + ['--headless=new', '--disable-gpu', 'about:blank'])
             for _ in range(40):
                 if chrome_alive():
                     break
@@ -209,7 +232,7 @@ def main():
             log("Stopped: Zillow showed its Press & Hold check page. This Chrome stays open so it can be seen.")
             write({'done': True, 'reason': 'check'})
             return
-        subprocess.run(['taskkill', '/PID', str(chrome.pid), '/T', '/F'], capture_output=True)
+        close_chrome(chrome)
         for _ in range(40):
             if not chrome_alive():
                 break

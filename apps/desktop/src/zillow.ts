@@ -1,5 +1,4 @@
 import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -31,6 +30,7 @@ import { leadsGhrExtensionsDirectory } from './paths'
 import type { createZillowCoverageStore } from './zillow-coverage'
 import { createZillowProfileWorkers } from './zillow-profiles'
 import { findPython, PYTHON_MISSING_MESSAGE } from './python'
+import { unzipInto } from './unzip'
 
 /*
  * The desktop side of Zillow Scraper. The browsing happens in the LeadsGhr Zillow Chrome extension
@@ -63,30 +63,6 @@ export type ZillowStatus = {
 const zillowFolder = () => join(leadsGhrExtensionsDirectory(), 'leadsghr-zillow')
 const dataFolder = () => join(zillowFolder(), 'data')
 
-/**
- * Unpacks an extension ZIP into its folder with .NET's ZipFile (the same steps as scripts/expand-extension-zip.ps1):
- * entries may not leave the folder, and files the user already has under data\ are never overwritten.
- */
-const EXPAND_ZIP = `
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-New-Item -ItemType Directory -Force -Path $env:LEADSGHR_ZIP_DEST | Out-Null
-$root = [System.IO.Path]::GetFullPath($env:LEADSGHR_ZIP_DEST).TrimEnd('\\') + '\\'
-$zip = [System.IO.Compression.ZipFile]::OpenRead($env:LEADSGHR_ZIP_FILE)
-try {
-  foreach ($entry in $zip.Entries) {
-    $name = $entry.FullName -replace '\\\\', '/'
-    $target = [System.IO.Path]::GetFullPath((Join-Path $root ($name -replace '/', '\\')))
-    if (-not $target.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe path in ZIP: $name" }
-    if ($name.EndsWith('/')) { New-Item -ItemType Directory -Force -Path $target | Out-Null; continue }
-    if ($name -like 'data/*' -and (Test-Path -LiteralPath $target)) { continue }
-    New-Item -ItemType Directory -Force -Path (Split-Path $target -Parent) | Out-Null
-    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
-  }
-} finally {
-  $zip.Dispose()
-}`
-
 /** The LeadsGhr Zillow ZIP: bundled with the installed app, or built in the repository (or its install copy) in development. */
 function bundledZillowZip() {
   if (app.isPackaged) return join(process.resourcesPath, 'leadsghr-zillow.zip')
@@ -108,14 +84,7 @@ async function installZillowExtension() {
   // Empty the folder except data\ (jobs, progress, results), so files removed from the extension do not linger.
   for (const name of await readdir(folder))
     if (name.toLowerCase() !== 'data') await rm(join(folder, name), { recursive: true, force: true })
-  await new Promise<void>((resolve, reject) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', EXPAND_ZIP],
-      { windowsHide: true, timeout: 120_000, env: { ...process.env, LEADSGHR_ZIP_FILE: zipCopy, LEADSGHR_ZIP_DEST: folder } },
-      (error, _stdout, stderr) => (error ? reject(new Error(`Could not unpack LeadsGhr Zillow: ${stderr || error.message}`)) : resolve()),
-    )
-  })
+  await unzipInto(zipCopy, folder)
   await mkdir(dataFolder(), { recursive: true })
   return folder
 }
@@ -296,7 +265,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
     const { runId } = zillowScrapeStartSchema.parse(input)
     if (!existsSync(zillowFolder()))
       throw new Error(
-        'LeadsGhr Zillow is not installed yet. Select Install LeadsGhr Zillow on this page, then in Chrome choose Load unpacked and select C:\\LeadsGhr\\extensions\\leadsghr-zillow.',
+        `LeadsGhr Zillow is not installed yet. Select Install LeadsGhr Zillow on this page, then in Chrome choose Load unpacked and select ${zillowFolder()}.`,
       )
     if (!store.summary(runId)) throw new Error('That coverage run was not found.')
     const preferences = await readPreferences()

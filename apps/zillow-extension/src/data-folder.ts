@@ -8,7 +8,11 @@
  * Mailer (apps/mailer-extension/src/email-sending/data-folder.ts).
  */
 
-export const DATA_FOLDER_PATH = 'C:\\LeadsGhr\\extensions\\leadsghr-zillow\\data'
+/** Chrome on Linux: LeadsGhr's folder is ~/LeadsGhr there (C:\LeadsGhr on Windows). */
+const LINUX = typeof navigator !== 'undefined' && /linux/i.test(navigator.userAgent) && !/android|cros/i.test(navigator.userAgent)
+export const DATA_FOLDER_PATH = LINUX
+  ? '~/LeadsGhr/extensions/leadsghr-zillow/data'
+  : 'C:\\LeadsGhr\\extensions\\leadsghr-zillow\\data'
 
 type Permission = 'granted' | 'denied' | 'prompt'
 type DirectoryHandle = FileSystemDirectoryHandle & {

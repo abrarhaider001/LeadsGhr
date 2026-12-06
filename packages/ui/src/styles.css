@@ -9755,6 +9755,19 @@ a {
   white-space: nowrap;
 }
 
+/* Linux without Python 3: the package-manager command, in place of Install Python. */
+.la-python-command {
+  flex: none;
+  padding: var(--ui-space-1-5) var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  user-select: all;
+}
+
 /* Install Python: a window like LeadsGhr Setup (dot grid, logos, steps, progress) over the page. */
 .la-pyinst-backdrop {
   position: fixed;

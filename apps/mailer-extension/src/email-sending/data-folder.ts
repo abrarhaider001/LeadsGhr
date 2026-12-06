@@ -11,7 +11,11 @@
  * user to allow access again in a later session, which happens on the next Save.
  */
 
-export const DATA_FOLDER_PATH = 'C:\\LeadsGhr\\extensions\\leadsghr-mailer\\data'
+/** Chrome on Linux: LeadsGhr's folder is ~/LeadsGhr there (C:\LeadsGhr on Windows). */
+const LINUX = typeof navigator !== 'undefined' && /linux/i.test(navigator.userAgent) && !/android|cros/i.test(navigator.userAgent)
+export const DATA_FOLDER_PATH = LINUX
+  ? '~/LeadsGhr/extensions/leadsghr-mailer/data'
+  : 'C:\\LeadsGhr\\extensions\\leadsghr-mailer\\data'
 export const TEMPLATES_FILE = 'templates.json'
 export const PREFERENCES_FILE = 'preferences.json'
 /** chrome.storage.local key bumped after every write so open pages re-read the files (it holds no data). */
