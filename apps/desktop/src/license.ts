@@ -6,13 +6,19 @@ import { resolve } from 'node:path'
 import {
   activateLicense,
   checkStoredLicense,
+  createLicenseUser,
+  isLicenseRole,
+  listLicenseUsers,
   localLicenseView,
   isLocalMode,
   modeFromEnvFile,
+  revokeLicenseUser,
+  type LicenseRole,
   type LicenseView,
   type StoredLicense,
 } from '@leadsghr/license'
 import { leadsGhrDataFile } from './data-folder'
+import { sendLicenseKeyEmail } from './mail'
 
 /*
  * Desktop license (AGENTS.md, "License keys"). The activated license lives in C:\LeadsGhr\data\license.bin,
@@ -55,10 +61,38 @@ async function readLicense(): Promise<StoredLicense | null> {
   const text = await decrypt(licenseFile())
   if (!text) return null
   try {
-    return JSON.parse(text) as StoredLicense
+    const parsed = JSON.parse(text) as Partial<StoredLicense>
+    if (typeof parsed.key !== 'string' || typeof parsed.expiresAt !== 'string') return null
+    return {
+      key: parsed.key,
+      expiresAt: parsed.expiresAt,
+      keyEnd: typeof parsed.keyEnd === 'string' ? parsed.keyEnd : parsed.key.slice(-8),
+      products: parsed.products ?? {},
+      activatedAt: typeof parsed.activatedAt === 'string' ? parsed.activatedAt : new Date().toISOString(),
+      lastCheckedAt:
+        typeof parsed.lastCheckedAt === 'string' ? parsed.lastCheckedAt : new Date().toISOString(),
+      role: isLicenseRole(parsed.role) ? parsed.role : 'user',
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+    }
   } catch {
     return null
   }
+}
+
+async function requireAdminLicense(): Promise<
+  { ok: true; key: string; installationId: string } | { ok: false; message: string }
+> {
+  if (localMode() || current?.state !== 'active' || current.local)
+    return {
+      ok: false,
+      message: 'User management needs an activated admin license (not local mode).',
+    }
+  if (current.role !== 'admin')
+    return { ok: false, message: 'Only an admin license can manage users.' }
+  const stored = await readLicense()
+  if (!stored?.key) return { ok: false, message: 'Activate an admin license first.' }
+  return { ok: true, key: stored.key, installationId: await installationId() }
 }
 
 async function saveLicense(stored: StoredLicense | null): Promise<void> {
@@ -133,5 +167,56 @@ export function registerLicenseIpc(): void {
           'The license service did not answer. Check your internet connection and try again.',
       } satisfies LicenseView
     }
+  })
+  ipcMain.handle('leadsghr:license:users:list', async (event) => {
+    if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
+    const admin = await requireAdminLicense()
+    if (!admin.ok) return { ok: false as const, message: admin.message }
+    return listLicenseUsers(admin.key, 'desktop', admin.installationId)
+  })
+  ipcMain.handle('leadsghr:license:users:create', async (event, input: unknown) => {
+    if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
+    const admin = await requireAdminLicense()
+    if (!admin.ok) return { ok: false as const, message: admin.message }
+    const body = input as {
+      name?: unknown
+      email?: unknown
+      role?: unknown
+      expiresAt?: unknown
+    }
+    if (
+      typeof body?.name !== 'string' ||
+      typeof body?.email !== 'string' ||
+      typeof body?.expiresAt !== 'string' ||
+      !isLicenseRole(body.role)
+    )
+      return { ok: false as const, message: 'Enter the name, email, role, and expiry date.' }
+    const created = await createLicenseUser(admin.key, 'desktop', admin.installationId, {
+      name: body.name.slice(0, 120),
+      email: body.email.slice(0, 200),
+      role: body.role as LicenseRole,
+      expiresAt: body.expiresAt.slice(0, 40),
+    })
+    if (!created.ok) return created
+    const mailed = await sendLicenseKeyEmail({
+      to: created.user.email,
+      name: created.user.name,
+      licenseKey: created.licenseKey,
+      role: created.user.role,
+      expiresAt: created.user.expiresAt,
+    })
+    return {
+      ...created,
+      emailSent: mailed.ok,
+      ...(mailed.ok ? {} : { emailError: mailed.message }),
+    }
+  })
+  ipcMain.handle('leadsghr:license:users:revoke', async (event, userId: unknown) => {
+    if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
+    const admin = await requireAdminLicense()
+    if (!admin.ok) return { ok: false as const, message: admin.message }
+    if (typeof userId !== 'string' || userId.length > 80)
+      return { ok: false as const, message: 'Choose a user to revoke.' }
+    return revokeLicenseUser(admin.key, 'desktop', admin.installationId, userId)
   })
 }

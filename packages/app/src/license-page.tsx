@@ -7,7 +7,7 @@ import {
   type LicenseView,
 } from '@leadsghr/license'
 import { useMaskedKey } from '@leadsghr/license/masked-key'
-import { BrandLogo, LicenseKeyArt, MailerMark, ScraperMark, TrackerMark } from '@leadsghr/ui'
+import { BentoGrid, BrandLogo, LicenseKeyArt, MailerMark, ScraperMark, TrackerMark } from '@leadsghr/ui'
 import { SplashBackground } from './splash-screen'
 import { ZillowMark } from './zillow-mark'
 
@@ -270,91 +270,132 @@ export function LicenseSettingsPage({
     total > 0
       ? Math.min(1, Math.max(0, (new Date(view.expiresAt).getTime() - Date.now()) / total))
       : 0
+  const usedCount =
+    1 +
+    LICENSE_PRODUCTS.filter(
+      (product) => product.id !== 'desktop' && view.products[product.id] === 'used',
+    ).length
   return (
     <section className="la-license-settings" aria-label="License">
-      <div className="la-license-card">
-        <div className="la-license-card-top">
-          <span className="la-license-badge">
-            {checkIcon}
-            {view.offline ? 'Active (offline)' : 'Active'}
-          </span>
-          <span>Activated {formatDate(view.activatedAt)} on this computer</span>
-        </div>
-        <div className="la-license-card-grid">
-          <div>
-            <small>License key</small>
-            <div className="la-license-key-row">
-              <strong className="la-license-mono">
-                {maskLicenseKey(view.keyEnd, view.keyLength)}
-              </strong>
-              <button
-                type="button"
-                className={`la-license-copy${copied ? ' is-copied' : ''}`}
-                onClick={() => void copyKey()}
-                aria-label={copied ? 'License key copied' : 'Copy license key'}
-                title={copied ? 'Copied' : 'Copy license key'}
-              >
-                {copied ? copiedIcon : copyIcon}
-              </button>
+      <div className="la-license-settings-main">
+        <div className="la-license-card">
+          <div className="la-license-card-top">
+            <span>Activated {formatDate(view.activatedAt)} on this computer</span>
+          </div>
+          <div className="la-license-card-grid">
+            <div>
+              <small>License key</small>
+              <div className="la-license-key-row">
+                <strong className="la-license-mono">
+                  {maskLicenseKey(view.keyEnd, view.keyLength)}
+                </strong>
+                <button
+                  type="button"
+                  className={`la-license-copy${copied ? ' is-copied' : ''}`}
+                  onClick={() => void copyKey()}
+                  aria-label={copied ? 'License key copied' : 'Copy license key'}
+                  title={copied ? 'Copied' : 'Copy license key'}
+                >
+                  {copied ? copiedIcon : copyIcon}
+                </button>
+              </div>
             </div>
           </div>
+          <div className="la-license-expiry">
+            <div className="la-license-expiry-head">
+              <strong>Expires {formatDate(view.expiresAt)}</strong>
+              <span>
+                {left} day{left === 1 ? '' : 's'} left
+              </span>
+            </div>
+            <div
+              className="la-license-expiry-track"
+              role="progressbar"
+              aria-label="License time left"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(remaining * 100)}
+            >
+              <span style={{ width: `${remaining * 100}%` }} />
+            </div>
+            <p>
+              When it expires, LeadsGhr asks for a new key at the next start. Ask your admin before
+              then.
+            </p>
+          </div>
         </div>
-        <div className="la-license-expiry">
-          <div className="la-license-expiry-head">
-            <strong>Expires {formatDate(view.expiresAt)}</strong>
-            <span>
-              {left} day{left === 1 ? '' : 's'} left
-            </span>
+        <div className="la-license-used">
+          <div className="la-license-used-head">
+            <h3>Used on</h3>
+            <button type="button" onClick={() => void checkNow()} disabled={checking}>
+              {checking ? 'Checking...' : 'Check now'}
+            </button>
           </div>
-          <div
-            className="la-license-expiry-track"
-            role="progressbar"
-            aria-label="License time left"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(remaining * 100)}
-          >
-            <span style={{ width: `${remaining * 100}%` }} />
-          </div>
-          <p>
-            When it expires, LeadsGhr asks for a new key at the next start. Ask your admin before
-            then.
+          <ul>
+            {LICENSE_PRODUCTS.map((product) => {
+              const used = product.id === 'desktop' || view.products[product.id] === 'used'
+              return (
+                <li key={product.id}>
+                  {productIcon(product.id)}
+                  <strong>{product.name}</strong>
+                  <span className={used ? 'is-used' : ''}>
+                    {product.id === 'desktop'
+                      ? 'This computer'
+                      : used
+                        ? 'Activated'
+                        : 'Not activated yet'}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="la-license-settings-note">
+            The key is stored encrypted on this computer; only its last 8 characters are shown, and
+            the copy button copies the complete key.
+            {view.offline
+              ? ' LeadsGhr could not reach the license service and is working offline; it checks again at the next start.'
+              : ''}
           </p>
         </div>
       </div>
-      <div className="la-license-used">
-        <div className="la-license-used-head">
-          <h3>Used on</h3>
-          <button type="button" onClick={() => void checkNow()} disabled={checking}>
-            {checking ? 'Checking...' : 'Check now'}
-          </button>
-        </div>
-        <ul>
-          {LICENSE_PRODUCTS.map((product) => {
-            const used = product.id === 'desktop' || view.products[product.id] === 'used'
-            return (
-              <li key={product.id}>
-                {productIcon(product.id)}
-                <strong>{product.name}</strong>
-                <span className={used ? 'is-used' : ''}>
-                  {product.id === 'desktop'
-                    ? 'This computer'
-                    : used
-                      ? 'Activated'
-                      : 'Not activated yet'}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-        <p className="la-license-settings-note">
-          The key is stored encrypted on this computer; only its last 8 characters are shown, and
-          the copy button copies the complete key.
-          {view.offline
-            ? ' LeadsGhr could not reach the license service and is working offline; it checks again at the next start.'
-            : ''}
-        </p>
-      </div>
+
+      <aside className="la-license-settings-aside" aria-label="License holder">
+        <BentoGrid className="la-license-bento">
+          <article className="la-bento-tile is-brand la-license-user-tile">
+            <div className="la-license-user-tags">
+              <span className="la-license-badge">
+                {checkIcon}
+                {view.offline ? 'Active (offline)' : 'Active'}
+              </span>
+              <span className={`la-license-role is-${view.role}`}>
+                {view.role === 'admin' ? 'Admin' : 'User'}
+              </span>
+            </div>
+            <small>User information</small>
+            <strong>{view.name || '—'}</strong>
+            <span className="la-license-user-email">
+              {view.email || 'No email on this key'}
+            </span>
+          </article>
+          <article className="la-bento-tile is-soft la-license-facts-tile" aria-label="License facts">
+            <div className="la-license-fact">
+              <strong>{left}</strong>
+              <span>Days left</span>
+            </div>
+            <div className="la-license-fact">
+              <strong>
+                {usedCount}/{LICENSE_PRODUCTS.length}
+              </strong>
+              <span>Products</span>
+            </div>
+            <div className="la-license-fact-tags">
+              <span>{view.offline ? 'Offline' : 'Online'}</span>
+              <span>Encrypted</span>
+              <span>Local leads</span>
+            </div>
+          </article>
+        </BentoGrid>
+      </aside>
     </section>
   )
 }

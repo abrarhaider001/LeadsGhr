@@ -94,6 +94,11 @@ const ICONS = {
     ],
     accent: ['M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6z'],
   },
+  // Settings → Users (admin licenses only): two people with a green plus.
+  users: {
+    base: ['M9 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z', 'M3.5 20a5.5 5.5 0 0 1 11 0', 'M16.2 5.8a2.6 2.6 0 1 1 0 5.2'],
+    accent: ['M18.5 14.2v5', 'M16 16.7h5'],
+  },
 } satisfies Record<string, { base: string[]; accent: string[] }>
 
 export type NavIconName = keyof typeof ICONS

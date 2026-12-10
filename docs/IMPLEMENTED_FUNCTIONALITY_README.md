@@ -743,12 +743,14 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
 
 #### What it does
 
-- LeadsGhr has **no sign-up and no email verification**. The owner (admin) creates a **license key** for each person in Supabase. The key unlocks the desktop app and each Chrome extension.
+- LeadsGhr has **no sign-up and no email verification**. Each **license key** has a name, email, and role (`admin` or `user`). The owner creates the first admin key in Supabase; admins create more users from the desktop app. The key unlocks the desktop app and each Chrome extension.
+- **Roles.** An **admin** license shows **Settings → Users** and can create or revoke other keys (name, email, role, expiry). A **user** license gets the same products without that page. The sidebar footer shows Admin or User from the active license.
 - **One key, one activation per product.** One key can be activated once on each of the **Desktop app**, **LeadsGhr Mailer**, **LeadsGhr Tracker**, **LeadsGhr Scraper**, and **LeadsGhr Zillow**. Each activation is tied to the computer or browser that used it, so the key cannot be shared. Activating the desktop app leaves the extension slots free.
 - **Desktop:** after the splash screen, the app shows a full-screen license screen (headline "Unlock your lead workspace", a key illustration, a one-line key field, **Activate LeadsGhr**, and chips for the products a key covers). Nothing else opens until a key is active.
 - **Extensions:** the license screen is the first thing every extension popup or page shows (360 px wide, product logo, "License required to continue").
 - **Hidden typing:** each character shows for one second as it is typed and then turns into a dot. Pasted text turns into dots at once.
-- **Settings → License** (desktop) shows a status card: Active badge, activation date, the key at its real length with only its **last 8 characters** visible, a **copy** button, the expiry date with a progress bar and days left, a **Used on** list per product with **Check now**, and a privacy note.
+- **Settings → License** (desktop) shows a status card: Active badge, Admin/User role, licensed-to name and email, activation date, the key at its real length with only its **last 8 characters** visible, a **copy** button, the expiry date with a progress bar and days left, a **Used on** list per product with **Check now**, and a privacy note.
+- **Settings → Users** (admin licenses only) lists every key on the page; **Add user** in the page header opens a right-side drawer to create one (name, email, role, expiry). After create, the desktop main process emails the new key to that address with Gmail (nodemailer, `EMAIL_USER` / `EMAIL_PASSWORD` in the repository `.env`) and still shows the full key once in the drawer so the admin can copy it if the email fails.
 - **Expiry:** a key has an expiry date. An expired, revoked, or wrongly used key cannot be renewed by the user. The screen tells them to ask the admin for a new key, with a clear message for each case (does not exist, expired on a date, turned off, used on another computer, not activated here, offline too long, service not answering).
 - **Start-up check:** every product checks its key with Supabase on start. The desktop app does it during the splash screen. Extensions do it at browser start-up and when a popup opens, at most once an hour. If the key is expired, revoked, or used elsewhere, the local license is removed and the license screen returns.
 - **Offline grace:** without internet a product keeps working for **7 days** after its last successful check (`OFFLINE_GRACE_DAYS`).
@@ -760,8 +762,9 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `LICENSE_PRODUCTS` lists the slots: `desktop`, `mailer`, `tracker`, `scraper`, `zillow`.
    - `LICENSE_ENDPOINT` is the URL of the Supabase Edge Function `license`.
    - `normalizeLicenseKey` removes spaces and line breaks. It accepts a 32-character key that matches the alphabet exactly (case-sensitive), or an older 64-character hex key, which it lower-cases.
-   - `callLicenseService` sends `POST { action: 'activate' | 'check', key, product, installationId }`. It throws only when the service cannot be reached (an HTTP 5xx status or an unexpected answer), so the caller can decide whether offline use is allowed.
-   - `applyLicenseResponse` turns an answer into a `StoredLicense` (the full key, expiry, last 8 characters, product slots, activation date, and last check time) and a `LicenseView`. The view is all the UI ever receives, and it never contains the full key.
+   - `callLicenseService` sends `POST { action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user', key, product, installationId, ... }`. It throws only when the service cannot be reached (an HTTP 5xx status or an unexpected answer), so the caller can decide whether offline use is allowed.
+   - `applyLicenseResponse` turns an answer into a `StoredLicense` (the full key, role, name, email, expiry, last 8 characters, product slots, activation date, and last check time) and a `LicenseView`. The view is all the UI ever receives, and it never contains the full key.
+   - `listLicenseUsers`, `createLicenseUser`, and `revokeLicenseUser` wrap the admin actions.
    - `checkStoredLicense` runs the start-up check. When the service cannot be reached, `withinOfflineGrace` allows 7 days from `lastCheckedAt`, provided the key has not expired. After that the product locks with reason `offline`.
    - `activateLicense` checks the key's format locally first, so a malformed key never reaches the service.
    - `licenseMessage` holds the plain-English text for each lock reason.
@@ -775,13 +778,15 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
      - It also adds the functions `normalize_license_key`, `create_license_key`, `reset_license_product`, and `revoke_license_key`, and the view `license_overview`, all locked to the owner.
    - `0006_license_key_32.sql` changes key generation. It hashes the name, email, creation time, and a random UUID with SHA-256, and each of the 32 bytes picks one character from a 64-character alphabet with no look-alikes or quotes (`ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*?`). It loops until the key has a capital letter, a small letter, a digit, and a special character, and is unique. The format check accepts both the 32-character format and the old 64-character hex format.
    - `0007_id_columns.sql` gives `license_activations` an `id` primary key, enforces one activation per key and product with `unique (license_id, product)`, and adds a unique `id` to `user_profile`. The migration can be run more than once safely.
+   - `0008_license_roles.sql` adds `role` (`admin` | `user`, default `user`) to `license_keys`, updates `create_license_key` to take an optional role, refreshes `license_overview`, and grants `create_license_key` to `service_role` so the Edge Function can create users for admins.
 3. **Edge Function: `supabase/functions/license/index.ts`**
    - It validates the request: the action, a product from `PRODUCTS`, and an installation ID of 16 to 100 safe characters.
    - It looks up the key and answers `invalid`, `revoked`, or `expired` when the key cannot be used.
    - It hashes the installation ID (`sha256('leadsghr-installation:' + id)`), so the raw ID is never stored.
    - On `activate` it inserts an activation if the product slot is free. If two activations race, the loser re-reads the slot and is told it is `used`.
    - On `check` it confirms that the slot belongs to this installation (`active`, `used`, or `not_activated`) and updates `last_checked_at`.
-   - Answers contain only the status, expiry date, last 8 characters, product slots, and activation date. The function reads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from its environment.
+   - On `list_users`, `create_user`, and `revoke_user` it requires an active admin key on this installation; `create_user` calls `create_license_key` and returns the new full key once.
+   - Answers contain the status, expiry date, last 8 characters, role, name, email, product slots, and activation date. The function reads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from its environment.
 4. **Desktop: `apps/desktop/src/license.ts`**
    - The license is stored in `C:\LeadsGhr\data\license.bin` and the random installation ID in `installation.bin`. Both are encrypted with Electron `safeStorage` (Windows per-user encryption).
    - `installation.bin` is kept when a license is removed, so the same installation can activate again.
@@ -789,12 +794,13 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
      - `leadsghr:license:status` runs the start-up check once per session; `force` re-checks.
      - `leadsghr:license:activate` takes input of up to 200 characters.
      - `leadsghr:license:copy` writes the full key to the clipboard from the main process, so the key never reaches the renderer.
+     - `leadsghr:license:users:list`, `...:create`, and `...:revoke` are admin-only.
    - Every handler rejects calls that do not come from a LeadsGhr window.
    - `localMode()` returns false whenever `app.isPackaged`. Otherwise it reads `LEADSGHR_MODE` from the environment or from the repository's `.env`.
-5. **Desktop UI: `packages/app/src/license-page.tsx`**
-   - `loadLicense`, `LicenseScreen`, and `LicenseSettingsPage` live here.
+5. **Desktop UI: `packages/app/src/license-page.tsx` and `packages/app/src/users-page.tsx`**
+   - `loadLicense`, `LicenseScreen`, and `LicenseSettingsPage` live in `license-page.tsx`; `UsersPage` is the admin Users screen.
    - `packages/app/src/leads-ghr-app.tsx` starts the license check while the splash screen is showing. After the splash it shows "Checking your license..." until the answer arrives, then shows `LicenseScreen` until the state is `active`.
-   - The **License** menu item is hidden when `license.local` is true.
+   - The **License** menu item is hidden when `license.local` is true. **Users** appears only when `license.role === 'admin'` (including local mode, which is treated as admin for UI testing; creating users still needs a real admin key).
 6. **Extensions: `packages/license/src/extension.tsx`**
    - The record is kept in `chrome.storage.local`, encrypted with AES-GCM using a random 256-bit key that is also stored there. This is an allowed exception to the extension-data rule, because entering the key again recreates the record.
    - It sets the flag `leadsghr.licenseActive`, which content scripts read before acting in Gmail.
@@ -803,11 +809,12 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `scripts/local-mode.mjs` reads `LEADSGHR_MODE` when an extension is built. Each `vite.config.ts` defines `__LEADSGHR_LOCAL_MODE__`.
    - In local mode the packaging scripts (`scripts/package-*.ps1`) write the ZIP to a temporary file and update only `C:\LeadsGhr\extensions`, never the ZIPs committed in the repository.
 8. **Owner commands (Supabase SQL editor)**
-   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31');` creates a key.
-   - `select * from public.license_overview;` lists every key and where it is used.
+   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', 'admin');` creates an admin key (omit the role or pass `'user'` for a normal user).
+   - `update public.license_keys set role = 'admin' where lower(email) = 'you@example.com';` promotes an existing key.
+   - `select * from public.license_overview;` lists every key, role, and where it is used.
    - `select public.reset_license_product('<key>', 'mailer');` frees one product slot, for example after a PC is reinstalled.
    - `select public.revoke_license_key('<key>');` turns a key off.
-9. **Tests:** `packages/license/tests/license.test.ts` has 7 tests covering key format, masking, the response mapping, offline grace, and local-mode parsing.
+9. **Tests:** `packages/license/tests/license.test.ts` covers key format, masking, role/email on activation, offline grace, and local-mode parsing.
 
 **Things to know:**
 - AGENTS.md lists four product slots (desktop, Mailer, Tracker, Scraper), but the code also has a fifth, `zillow`, in both `LICENSE_PRODUCTS` and the Edge Function.
