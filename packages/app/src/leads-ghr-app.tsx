@@ -53,6 +53,7 @@ import { ZillowPage, type ZillowStatus, type ZillowView } from './zillow-page'
 import { EmailTemplatesPage } from './email-templates-page'
 import { UpdateBanner, useAppVersion, useUpdateState } from './updates'
 import { LicenseScreen, LicenseSettingsPage, loadLicense } from './license-page'
+import { UsersPage } from './users-page'
 import type { LicenseView } from '@leadsghr/license'
 
 /** Sidebar tabs. Each icon is a NavIcon in the duotone line style (packages/ui/src/nav-icons.tsx; AGENTS.md, "Sidebar icons"). */
@@ -107,6 +108,7 @@ const descriptions: Record<string, string> = {
   Profile: 'Account details and local workspace profile.',
   Preferences: 'Configure crawler and search behavior.',
   License: 'Your LeadsGhr license on this computer.',
+  Users: 'Create and manage license keys for your team.',
 }
 type LocalLead = { name: string; emails: string[]; phones: string[]; sourceUrl: string }
 type LocalRun = {
@@ -391,7 +393,11 @@ export function LeadsGhrApp() {
               const query = navQuery.trim().toLowerCase()
               if (!query) return true
               if (label.toLowerCase().includes(query) || text?.toLowerCase().includes(query)) return true
-              if (label === 'Settings' && 'preferences'.includes(query)) return true
+              if (label === 'Settings') {
+                const settingsChildren = ['preferences', 'license', 'users']
+                if (settingsChildren.some((name) => name.includes(query) || query.includes(name)))
+                  return true
+              }
               const children =
                 label === 'Email'
                   ? ['email filtering', 'email validation', 'email spam check', 'email templates']
@@ -501,6 +507,18 @@ export function LeadsGhrApp() {
                             License
                           </button>
                         )}
+                        {/* Admin licenses (and local mode) see Users; ordinary user licenses do not. */}
+                        {license.state === 'active' && license.role === 'admin' && (
+                          <button
+                            type="button"
+                            title="Users"
+                            aria-current={page === 'Users' ? 'page' : undefined}
+                            onClick={() => void showPage('Users')}
+                          >
+                            <NavIcon className="la-sidebar-rail-icon" name="users" size={16} />
+                            Users
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -552,7 +570,10 @@ export function LeadsGhrApp() {
             </div>
             <span>
               <strong>Hi, {account.firstName}</strong>
-              <small>Local workspace{appVersion ? ` · v${appVersion}` : ''}</small>
+              <small>
+                {license.state === 'active' && license.role === 'admin' ? 'Admin' : 'User'}
+                {appVersion ? ` · v${appVersion}` : ''}
+              </small>
             </span>
           </button>
         </div>
@@ -772,6 +793,14 @@ export function LeadsGhrApp() {
             />
           ) : page === 'License' ? (
             <LicenseSettingsPage view={license} onChange={setLicense} />
+          ) : page === 'Users' ? (
+            license.state === 'active' && license.role === 'admin' ? (
+              <UsersPage />
+            ) : (
+              <p className="la-users-error" role="alert">
+                Only an admin license can manage users.
+              </p>
+            )
           ) : page === 'Profile' || page === 'Preferences' ? (
             <ProfilePage
               section={page === 'Profile' ? 'account' : 'preferences'}

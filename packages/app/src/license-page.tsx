@@ -278,9 +278,19 @@ export function LicenseSettingsPage({
             {checkIcon}
             {view.offline ? 'Active (offline)' : 'Active'}
           </span>
+          <span className={`la-license-role is-${view.role}`}>
+            {view.role === 'admin' ? 'Admin' : 'User'}
+          </span>
           <span>Activated {formatDate(view.activatedAt)} on this computer</span>
         </div>
         <div className="la-license-card-grid">
+          {(view.name || view.email) && (
+            <div>
+              <small>Licensed to</small>
+              <strong>{view.name || '—'}</strong>
+              {view.email ? <em>{view.email}</em> : null}
+            </div>
+          )}
           <div>
             <small>License key</small>
             <div className="la-license-key-row">

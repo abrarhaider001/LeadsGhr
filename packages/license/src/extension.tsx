@@ -3,6 +3,7 @@ import { useMaskedKey } from './masked-key'
 import {
   activateLicense,
   checkStoredLicense,
+  isLicenseRole,
   LICENSE_KEY_LENGTH,
   LICENSE_PRODUCTS,
   localLicenseView,
@@ -76,7 +77,20 @@ async function readLicense(): Promise<StoredLicense | null> {
       await cipherKey(),
       fromBase64(record.data),
     )
-    return JSON.parse(new TextDecoder().decode(plain)) as StoredLicense
+    const parsed = JSON.parse(new TextDecoder().decode(plain)) as Partial<StoredLicense>
+    if (typeof parsed.key !== 'string' || typeof parsed.expiresAt !== 'string') return null
+    return {
+      key: parsed.key,
+      expiresAt: parsed.expiresAt,
+      keyEnd: typeof parsed.keyEnd === 'string' ? parsed.keyEnd : parsed.key.slice(-8),
+      products: parsed.products ?? {},
+      activatedAt: typeof parsed.activatedAt === 'string' ? parsed.activatedAt : new Date().toISOString(),
+      lastCheckedAt:
+        typeof parsed.lastCheckedAt === 'string' ? parsed.lastCheckedAt : new Date().toISOString(),
+      role: isLicenseRole(parsed.role) ? parsed.role : 'user',
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+    }
   } catch {
     return null
   }
@@ -121,6 +135,9 @@ export async function checkExtensionLicense(
   ) {
     return {
       state: 'active',
+      role: isLicenseRole(stored.role) ? stored.role : 'user',
+      name: stored.name ?? '',
+      email: stored.email ?? '',
       expiresAt: stored.expiresAt,
       keyEnd: stored.keyEnd,
       keyLength: stored.key.length,

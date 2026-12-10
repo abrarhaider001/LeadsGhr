@@ -6,7 +6,7 @@
 
 **Status:** Partially implemented (desktop).
 
-**Current coverage:** Local desktop preferences persist for Crawler, Search, and Email Validation (all confidence checks, MAIL FROM, EHLO, session pacing); team, roles and broader organisation settings are missing.
+**Current coverage:** Local desktop preferences persist for Crawler, Search, and Email Validation (all confidence checks, MAIL FROM, EHLO, session pacing). Admin license keys can open **Settings → Users** to create and revoke other licenses (name, email, role, expiry). Broader organisation settings remain missing.
 
 **Minimum plan:** Explorer  
 **Priority:** P1  
