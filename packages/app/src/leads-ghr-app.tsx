@@ -41,9 +41,11 @@ import {
 } from '@leadsghr/ui'
 import Avatar, { genConfig } from 'react-nice-avatar'
 import {
+  accountFromLicense,
   loadAvatarSeed,
   loadLocalAccount,
   saveAvatarSeed,
+  saveLocalAccount,
   syncProfileFromDisk,
 } from './account-data'
 import { EmailSendingPage } from './email-sending-page'
@@ -105,7 +107,7 @@ const descriptions: Record<string, string> = {
   Profiles: 'Organize reusable search settings and extraction rules.',
   Exports: 'Review and re-export CSV files from saved crawl runs.',
   Compliance: 'Review public data collection and source safeguards.',
-  Profile: 'Account details and local workspace profile.',
+  Profile: 'Your name and email from your license key.',
   Preferences: 'Configure crawler and search behavior.',
   License: 'Your LeadsGhr license on this computer.',
   Users: 'Create and manage license keys for your team.',
@@ -131,6 +133,7 @@ const bridge = () => (window as Window & { leadsGhrDesktop?: DesktopBridge }).le
 export function LeadsGhrApp() {
   const [page, setPage] = useState('Dashboard')
   const openPipelineCreateRef = useRef<(() => void) | null>(null)
+  const openUsersCreateRef = useRef<(() => void) | null>(null)
   const openAddNicheRef = useRef<(() => void) | null>(null)
   const openLibraryAddRef = useRef<(() => void) | null>(null)
   const searchBackRef = useRef<(() => void) | null>(null)
@@ -202,6 +205,8 @@ export function LeadsGhrApp() {
   // The profile file in the data folder wins over the start-up copy (for example after a reinstall).
   // License check starts during the splash screen; the app opens only with an active key.
   const [license, setLicense] = useState<LicenseView | null>(null)
+  const licenseRef = useRef(license)
+  licenseRef.current = license
   useEffect(() => {
     let active = true
     void loadLicense().then((view) => {
@@ -214,15 +219,29 @@ export function LeadsGhrApp() {
   useEffect(() => {
     let active = true
     void syncProfileFromDisk().then((stored) => {
-      if (active && stored) {
-        setAccount(stored.account)
-        setAvatarSeed(stored.avatarSeed)
+      if (!active || !stored) return
+      setAvatarSeed(stored.avatarSeed)
+      // License name/email win over the older local profile file when a real key is active.
+      const current = licenseRef.current
+      if (current?.state === 'active' && !current.local) {
+        const next = accountFromLicense(current.name, current.email)
+        setAccount(next)
+        saveLocalAccount(next)
+        return
       }
+      setAccount(stored.account)
     })
     return () => {
       active = false
     }
   }, [])
+  // Profile name and email follow the active license (license_keys in Supabase), not the old local defaults.
+  useEffect(() => {
+    if (!license || license.state !== 'active' || license.local) return
+    const next = accountFromLicense(license.name, license.email)
+    setAccount(next)
+    saveLocalAccount(next)
+  }, [license])
   function regenerateAvatar() {
     const next = crypto.randomUUID()
     saveAvatarSeed(next)
@@ -638,6 +657,10 @@ export function LeadsGhrApp() {
                   </>
                 )}
               </Button>
+            ) : page === 'Users' ? (
+              <Button type="button" onClick={() => openUsersCreateRef.current?.()}>
+                <Icon name="add" size={16} /> Add user
+              </Button>
             ) : undefined
           }
         >
@@ -795,7 +818,7 @@ export function LeadsGhrApp() {
             <LicenseSettingsPage view={license} onChange={setLicense} />
           ) : page === 'Users' ? (
             license.state === 'active' && license.role === 'admin' ? (
-              <UsersPage />
+              <UsersPage createRef={openUsersCreateRef} />
             ) : (
               <p className="la-users-error" role="alert">
                 Only an admin license can manage users.
@@ -814,6 +837,9 @@ export function LeadsGhrApp() {
               saveMessage={preferencesMessage}
               account={account}
               onAccountChange={setAccount}
+              identityFromLicense={Boolean(
+                license?.state === 'active' && !license.local && (license.name || license.email),
+              )}
               avatarSeed={avatarSeed}
               onRegenerateAvatar={regenerateAvatar}
             />

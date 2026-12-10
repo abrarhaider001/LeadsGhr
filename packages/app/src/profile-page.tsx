@@ -1359,6 +1359,7 @@ export function ProfilePage({
   saveMessage,
   account,
   onAccountChange,
+  identityFromLicense = false,
   avatarSeed,
   onRegenerateAvatar,
 }: {
@@ -1370,21 +1371,27 @@ export function ProfilePage({
   saveMessage: string
   account: LocalAccount
   onAccountChange(next: LocalAccount): void
+  /** Name and email come from the active license key and cannot be edited here. */
+  identityFromLicense?: boolean
   avatarSeed: string
   onRegenerateAvatar(): void
 }) {
   const [preferenceCategory, setPreferenceCategory] = useState<PreferenceCategory>('Appearance')
   const [draft, setDraft] = useState(account)
   const [accountMessage, setAccountMessage] = useState('')
+  useEffect(() => {
+    setDraft(account)
+  }, [account])
   function saveAccount(event: React.FormEvent) {
     event.preventDefault()
+    if (identityFromLicense) return
     const next = {
       firstName: draft.firstName.trim(),
       lastName: draft.lastName.trim(),
       email: draft.email.trim(),
     }
-    if (!next.firstName || !next.lastName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) {
-      setAccountMessage('Enter a first name, last name, and valid email.')
+    if (!next.firstName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) {
+      setAccountMessage('Enter a first name and valid email.')
       return
     }
     try {
@@ -1438,9 +1445,10 @@ export function ProfilePage({
               </div>
               <div>
                 <h2>
-                  {account.firstName} {account.lastName}
+                  {account.firstName}
+                  {account.lastName ? ` ${account.lastName}` : ''}
                 </h2>
-                <p>Local workspace profile</p>
+                <p>{identityFromLicense ? 'Licensed profile' : 'Local workspace profile'}</p>
               </div>
               <button type="button" onClick={onRegenerateAvatar}>
                 Generate new
@@ -1456,6 +1464,8 @@ export function ProfilePage({
                     maxLength={80}
                     onChange={(event) => setDraft({ ...draft, firstName: event.target.value })}
                     required
+                    readOnly={identityFromLicense}
+                    disabled={identityFromLicense}
                   />
                 </label>
                 <label>
@@ -1465,7 +1475,8 @@ export function ProfilePage({
                     value={draft.lastName}
                     maxLength={80}
                     onChange={(event) => setDraft({ ...draft, lastName: event.target.value })}
-                    required
+                    readOnly={identityFromLicense}
+                    disabled={identityFromLicense}
                   />
                 </label>
                 <label className="la-account-email">
@@ -1476,17 +1487,22 @@ export function ProfilePage({
                     maxLength={254}
                     onChange={(event) => setDraft({ ...draft, email: event.target.value })}
                     required
+                    readOnly={identityFromLicense}
+                    disabled={identityFromLicense}
                   />
                 </label>
               </div>
-              <div className="la-account-actions">
-                <span role="status">{accountMessage}</span>
-                <button type="submit">Save profile</button>
-              </div>
+              {!identityFromLicense ? (
+                <div className="la-account-actions">
+                  <span role="status">{accountMessage}</span>
+                  <button type="submit">Save profile</button>
+                </div>
+              ) : null}
             </form>
             <p className="la-profile-note">
-              These details are stored on this computer. Supabase authentication is not connected
-              yet.
+              {identityFromLicense
+                ? 'Name and email come from your license key. Ask your admin to change them.'
+                : 'These details are stored on this computer.'}
             </p>
           </section>
           <section className="la-profile-account la-password-section">

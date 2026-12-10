@@ -6,7 +6,7 @@
 
 **Status:** Partially implemented (desktop).
 
-**Current coverage:** Local desktop preferences persist for Crawler, Search, and Email Validation (all confidence checks, MAIL FROM, EHLO, session pacing). Admin license keys can open **Settings → Users** to create and revoke other licenses (name, email, role, expiry). Broader organisation settings remain missing.
+**Current coverage:** Local desktop preferences persist for Crawler, Search, and Email Validation (all confidence checks, MAIL FROM, EHLO, session pacing). Admin license keys can open **Settings → Users** to create and revoke other licenses (name, email, role, expiry); creating a user emails the new key to that address through Gmail (`EMAIL_USER` / `EMAIL_PASSWORD` in the root `.env`, nodemailer in the desktop main process). Broader organisation settings remain missing.
 
 **Minimum plan:** Explorer  
 **Priority:** P1  

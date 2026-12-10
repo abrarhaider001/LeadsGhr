@@ -4,7 +4,7 @@ import {
   type LicenseRole,
   type LicenseUserSummary,
 } from '@leadsghr/license'
-import { Button, Input, Label, Table } from '@leadsghr/ui'
+import { Button, DatePicker, Input, Label, Table } from '@leadsghr/ui'
 import { CustomSelect } from './custom-select'
 
 type UsersBridge = {
@@ -17,7 +17,13 @@ type UsersBridge = {
     role: LicenseRole
     expiresAt: string
   }): Promise<
-    | { ok: true; licenseKey: string; user: LicenseUserSummary }
+    | {
+        ok: true
+        licenseKey: string
+        user: LicenseUserSummary
+        emailSent: boolean
+        emailError?: string
+      }
     | { ok: false; message: string }
   >
   revokeLicenseUser(
@@ -31,11 +37,20 @@ const usersBridge = () =>
 const formatDate = (value: string) =>
   new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
+const toLocalDay = (date: Date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 const defaultExpiry = () => {
   const date = new Date()
   date.setFullYear(date.getFullYear() + 1)
-  return date.toISOString().slice(0, 10)
+  return toLocalDay(date)
 }
+
+const todayLocal = () => toLocalDay(new Date())
 
 const userStatus = (user: LicenseUserSummary) => {
   if (user.revokedAt) return 'Revoked'
@@ -43,18 +58,20 @@ const userStatus = (user: LicenseUserSummary) => {
   return 'Active'
 }
 
-/** Settings → Users: admins create licenses with name, email, and role. */
-export function UsersPage() {
+/** Settings → Users: listing on the page; Add user opens the shared right-side panel. */
+export function UsersPage({ createRef }: { createRef?: { current: (() => void) | null } }) {
   const [users, setUsers] = useState<LicenseUserSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [createdKey, setCreatedKey] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<LicenseRole>('user')
   const [expiresAt, setExpiresAt] = useState(defaultExpiry)
+  const [formError, setFormError] = useState('')
 
   async function refresh() {
     const api = usersBridge()
@@ -85,12 +102,34 @@ export function UsersPage() {
     void refresh()
   }, [])
 
-  async function createUser(event: React.FormEvent) {
-    event.preventDefault()
+  useEffect(() => {
+    if (!createRef) return
+    createRef.current = () => openDrawer()
+    return () => {
+      createRef.current = null
+    }
+  })
+
+  function openDrawer() {
+    setName('')
+    setEmail('')
+    setRole('user')
+    setExpiresAt(defaultExpiry())
+    setCreatedKey('')
+    setFormError('')
+    setDrawerOpen(true)
+  }
+
+  function closeDrawer() {
+    setDrawerOpen(false)
+    setFormError('')
+  }
+
+  async function createUser() {
     const api = usersBridge()
     if (typeof api?.createLicenseUser !== 'function' || busy) return
     setBusy(true)
-    setError('')
+    setFormError('')
     setMessage('')
     setCreatedKey('')
     try {
@@ -101,20 +140,19 @@ export function UsersPage() {
         expiresAt: new Date(`${expiresAt}T23:59:59.000Z`).toISOString(),
       })
       if (!result.ok) {
-        setError(result.message)
+        setFormError(result.message)
         return
       }
       setCreatedKey(result.licenseKey)
       setMessage(
-        `Created ${result.user.name} (${result.user.email}). Copy the key below and send it to them.`,
+        result.emailSent
+          ? `Created ${result.user.name} and emailed the license key to ${result.user.email}.`
+          : `Created ${result.user.name}. ${result.emailError ?? 'Email was not sent — copy the key below.'}`,
       )
-      setName('')
-      setEmail('')
-      setRole('user')
-      setExpiresAt(defaultExpiry())
+      if (!result.emailSent && result.emailError) setFormError(result.emailError)
       await refresh()
     } catch {
-      setError('Could not create the user. Try again.')
+      setFormError('Could not create the user. Try again.')
     } finally {
       setBusy(false)
     }
@@ -151,157 +189,204 @@ export function UsersPage() {
     if (!createdKey) return
     try {
       await navigator.clipboard.writeText(createdKey)
+      setFormError('')
       setMessage(
-        'License key copied. Send it to the user; it is not shown again after you leave this page.',
+        'License key copied. Send it to the user; it is not shown again after you close this panel.',
       )
     } catch {
-      setError('Could not copy the key. Select it and copy manually.')
+      setFormError('Could not copy the key. Select it and copy manually.')
     }
   }
 
   return (
     <section className="la-users" aria-label="Users">
-      <form className="la-users-create" onSubmit={(event) => void createUser(event)}>
-        <div className="la-users-create-head">
-          <h2>Create user</h2>
-          <p>
-            Make a license key with the person’s name, email, and role. Admins can manage users; users
-            cannot.
-          </p>
-        </div>
-        <div className="la-users-fields">
-          <div className="la-users-field">
-            <Label htmlFor="la-users-name">Name</Label>
-            <Input
-              id="la-users-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={120}
-              required
-              autoComplete="off"
-              placeholder="Ali Khan"
-            />
-          </div>
-          <div className="la-users-field">
-            <Label htmlFor="la-users-email">Email</Label>
-            <Input
-              id="la-users-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              maxLength={200}
-              required
-              autoComplete="off"
-              placeholder="ali@example.com"
-            />
-          </div>
-          <div className="la-users-field">
-            <Label>Role</Label>
-            <CustomSelect
-              label="Role"
-              value={role}
-              options={[
-                { value: 'user', label: 'User' },
-                { value: 'admin', label: 'Admin' },
-              ]}
-              onChange={(value) => setRole(value === 'admin' ? 'admin' : 'user')}
-            />
-          </div>
-          <div className="la-users-field">
-            <Label htmlFor="la-users-expires">Expires</Label>
-            <Input
-              id="la-users-expires"
-              type="date"
-              value={expiresAt}
-              onChange={(event) => setExpiresAt(event.target.value)}
-              required
-            />
-          </div>
-        </div>
-        <div className="la-users-actions">
-          <Button type="submit" disabled={busy || !name.trim() || !email.trim()}>
-            {busy ? 'Creating…' : 'Create user'}
-          </Button>
-        </div>
-        {createdKey ? (
-          <div className="la-users-created" role="status">
-            <p>New license key (copy it now):</p>
-            <div className="la-users-created-row">
-              <code className="la-license-mono">{createdKey}</code>
-              <Button type="button" variant="secondary" onClick={() => void copyCreatedKey()}>
-                Copy key
-              </Button>
-            </div>
-          </div>
-        ) : null}
-        {message ? (
-          <p className="la-users-message" role="status">
-            {message}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="la-users-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </form>
-
-      <div className="la-users-list">
-        <div className="la-users-list-head">
+      <div className="la-section-heading">
+        <div>
           <h2>All users</h2>
-          <Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading || busy}>
-            {loading ? 'Loading…' : 'Refresh'}
-          </Button>
+          <p>License keys for your team. Add a user from the button in the page header.</p>
         </div>
-        <Table
-          data={users}
-          loading={loading && users.length === 0}
-          paginator={users.length > 10}
-          empty={<p className="la-users-empty">No users yet. Create the first one above.</p>}
-          tableClassName="la-users-table"
-          rowKey={(user) => user.id}
-          columns={[
-            { field: 'name', header: 'Name' },
-            { field: 'email', header: 'Email' },
-            {
-              field: 'role',
-              header: 'Role',
-              cell: (user) => <span className={`la-users-role is-${user.role}`}>{user.role}</span>,
-            },
-            {
-              field: 'keyEnd',
-              header: 'Key',
-              cell: (user) => <span className="la-license-mono">{maskLicenseKey(user.keyEnd)}</span>,
-            },
-            {
-              field: 'expiresAt',
-              header: 'Expires',
-              cell: (user) => formatDate(user.expiresAt),
-            },
-            {
-              field: 'status',
-              header: 'Status',
-              cell: (user) => userStatus(user),
-            },
-            {
-              field: 'actions',
-              header: '',
-              cell: (user) =>
-                user.revokedAt ? null : (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void revokeUser(user)}
-                  >
-                    Revoke
-                  </Button>
-                ),
-            },
-          ]}
-        />
+        <Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading || busy}>
+          {loading ? 'Loading…' : 'Refresh'}
+        </Button>
       </div>
+      {message ? (
+        <p className="la-users-message" role="status">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="la-users-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <Table
+        data={users}
+        loading={loading && users.length === 0}
+        paginator={users.length > 10}
+        empty={<p className="la-users-empty">No users yet. Use Add user to create the first one.</p>}
+        tableClassName="la-users-table"
+        rowKey={(user) => user.id}
+        columns={[
+          { field: 'name', header: 'Name' },
+          { field: 'email', header: 'Email' },
+          {
+            field: 'role',
+            header: 'Role',
+            cell: (user) => <span className={`la-users-role is-${user.role}`}>{user.role}</span>,
+          },
+          {
+            field: 'keyEnd',
+            header: 'Key',
+            cell: (user) => <span className="la-license-mono">{maskLicenseKey(user.keyEnd)}</span>,
+          },
+          {
+            field: 'expiresAt',
+            header: 'Expires',
+            cell: (user) => formatDate(user.expiresAt),
+          },
+          {
+            field: 'status',
+            header: 'Status',
+            cell: (user) => userStatus(user),
+          },
+          {
+            field: 'actions',
+            header: '',
+            cell: (user) =>
+              user.revokedAt ? null : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void revokeUser(user)}
+                >
+                  Revoke
+                </Button>
+              ),
+          },
+        ]}
+      />
+
+      {drawerOpen ? (
+        <div
+          className="la-niche-panel-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDrawer()
+          }}
+        >
+          <aside
+            className="la-niche-panel la-users-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="la-users-drawer-title"
+          >
+            <div className="la-niche-panel-heading">
+              <div>
+                <h2 id="la-users-drawer-title">Add user</h2>
+                <p>Enter the person's name, email, role, and when their license expires.</p>
+              </div>
+              <button
+                type="button"
+                className="la-niche-panel-close"
+                aria-label="Close add user panel"
+                onClick={closeDrawer}
+              >
+                ×
+              </button>
+            </div>
+
+            {!createdKey ? (
+              <>
+                <Label htmlFor="la-users-name">Name</Label>
+                <Input
+                  id="la-users-name"
+                  value={name}
+                  onChange={(event) => {
+                    setName(event.target.value)
+                    setFormError('')
+                  }}
+                  maxLength={120}
+                  autoComplete="off"
+                  autoFocus
+                  placeholder="Ali Khan"
+                />
+                <Label htmlFor="la-users-email">Email</Label>
+                <Input
+                  id="la-users-email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value)
+                    setFormError('')
+                  }}
+                  maxLength={200}
+                  autoComplete="off"
+                  placeholder="ali@example.com"
+                />
+                <Label>Role</Label>
+                <CustomSelect
+                  label="Role"
+                  value={role}
+                  options={[
+                    { value: 'user', label: 'User' },
+                    { value: 'admin', label: 'Admin' },
+                  ]}
+                  onChange={(value) => setRole(value === 'admin' ? 'admin' : 'user')}
+                />
+                <Label htmlFor="la-users-expires">Expires</Label>
+                <DatePicker
+                  id="la-users-expires"
+                  aria-label="Expires"
+                  value={expiresAt}
+                  min={todayLocal()}
+                  onChange={setExpiresAt}
+                  placeholder="Choose expiry date"
+                />
+                <p className="la-choice-hint">
+                  LeadsGhr emails the new license key to this address, and shows it once here so you
+                  can copy it if needed.
+                </p>
+              </>
+            ) : (
+              <>
+                <Label>New license key</Label>
+                <div className="la-users-created">
+                  <code className="la-license-mono">{createdKey}</code>
+                </div>
+                <p className="la-choice-hint">
+                  This key is not shown again after you close this panel. Copy it if the email did
+                  not arrive.
+                </p>
+                <button type="button" className="la-users-copy" onClick={() => void copyCreatedKey()}>
+                  Copy key
+                </button>
+              </>
+            )}
+
+            {formError ? (
+              <p className="la-niche-panel-error" role="alert">
+                {formError}
+              </p>
+            ) : null}
+
+            {createdKey ? (
+              <button type="button" className="la-niche-panel-submit" onClick={closeDrawer}>
+                Done
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="la-niche-panel-submit"
+                disabled={busy || !name.trim() || !email.trim()}
+                onClick={() => void createUser()}
+              >
+                {busy ? 'Creating…' : 'Add user'}
+              </button>
+            )}
+          </aside>
+        </div>
+      ) : null}
     </section>
   )
 }

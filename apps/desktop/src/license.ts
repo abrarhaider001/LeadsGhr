@@ -18,6 +18,7 @@ import {
   type StoredLicense,
 } from '@leadsghr/license'
 import { leadsGhrDataFile } from './data-folder'
+import { sendLicenseKeyEmail } from './mail'
 
 /*
  * Desktop license (AGENTS.md, "License keys"). The activated license lives in C:\LeadsGhr\data\license.bin,
@@ -190,12 +191,25 @@ export function registerLicenseIpc(): void {
       !isLicenseRole(body.role)
     )
       return { ok: false as const, message: 'Enter the name, email, role, and expiry date.' }
-    return createLicenseUser(admin.key, 'desktop', admin.installationId, {
+    const created = await createLicenseUser(admin.key, 'desktop', admin.installationId, {
       name: body.name.slice(0, 120),
       email: body.email.slice(0, 200),
       role: body.role as LicenseRole,
       expiresAt: body.expiresAt.slice(0, 40),
     })
+    if (!created.ok) return created
+    const mailed = await sendLicenseKeyEmail({
+      to: created.user.email,
+      name: created.user.name,
+      licenseKey: created.licenseKey,
+      role: created.user.role,
+      expiresAt: created.user.expiresAt,
+    })
+    return {
+      ...created,
+      emailSent: mailed.ok,
+      ...(mailed.ok ? {} : { emailError: mailed.message }),
+    }
   })
   ipcMain.handle('leadsghr:license:users:revoke', async (event, userId: unknown) => {
     if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')

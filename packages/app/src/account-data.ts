@@ -8,6 +8,20 @@ export const defaultLocalAccount: LocalAccount = {
   email: 'abrar@leedsghr.com',
 }
 
+/** Builds the profile account from the license key's name and email (Supabase license_keys). */
+export function accountFromLicense(name: string, email: string): LocalAccount {
+  const trimmed = name.trim().replace(/\s+/g, ' ')
+  const space = trimmed.indexOf(' ')
+  if (space === -1) {
+    return { firstName: trimmed || 'User', lastName: '', email: email.trim().toLowerCase() }
+  }
+  return {
+    firstName: trimmed.slice(0, space),
+    lastName: trimmed.slice(space + 1).trim(),
+    email: email.trim().toLowerCase(),
+  }
+}
+
 export function loadLocalAccount(): LocalAccount {
   try {
     const saved = window.localStorage.getItem(accountKey)
