@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { SEARCH_SPEEDS, SEARCH_TIMING_LIMITS, SEARCH_TIMING_PRESETS } from './search-timing'
-import { upgradeZillowProfileMode, ZILLOW_PROFILE_MODES, ZILLOW_TIMING_DEFAULTS, ZILLOW_TIMING_LIMITS } from './zillow'
+import {
+  clampZillowProfileWorkers,
+  upgradeZillowProfileMode,
+  ZILLOW_PROFILE_MODES,
+  ZILLOW_TIMING_DEFAULTS,
+  ZILLOW_TIMING_LIMITS,
+} from './zillow'
 
 export const leadSchema = z.object({
   id: z.string().optional(),
@@ -154,10 +160,10 @@ export const desktopPreferencesSchema = z.object({
     .default('python'),
   /** Desktop profile workers: how many tabs read profiles at once, and whether their Chrome window is shown. */
   zillowProfileWorkers: z
-    .number()
-    .int()
-    .min(ZILLOW_TIMING_LIMITS.profileWorkers[0])
-    .max(ZILLOW_TIMING_LIMITS.profileWorkers[1])
+    .preprocess(
+      (value) => (value === undefined ? value : clampZillowProfileWorkers(value)),
+      z.number().int().min(ZILLOW_TIMING_LIMITS.profileWorkers[0]).max(ZILLOW_TIMING_LIMITS.profileWorkers[1]),
+    )
     .default(ZILLOW_TIMING_DEFAULTS.profileWorkers),
   zillowProfileShowChrome: z.boolean().default(true),
   /** Show the PowerShell window that starts Chrome for each batch of profiles. */
@@ -511,7 +517,13 @@ export * from './zillow'
 
 /** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
 /** The Python the Zillow profile script runs with: LeadsGhr's own (bundled), one installed on the PC, or none. */
-export type PythonStatus = { version: string | null; source: 'bundled' | 'system' | null; installing: boolean }
+export type PythonStatus = {
+  version: string | null
+  source: 'bundled' | 'system' | null
+  installing: boolean
+  /** Install Python is offered (Windows only; on Linux Python comes from the package manager). */
+  canInstall: boolean
+}
 
 /** Progress of Install Python on the Zillow Scraper page (download, fingerprint check, quiet install). */
 export type PythonInstallEvent = {

@@ -1620,6 +1620,133 @@ ol.la-extension-steps,
   background: var(--ui-color-surface);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--ui-color-shadow) 14%, transparent);
 }
+/* Date picker field + month calendar (shared UI package). */
+.la-date-picker {
+  position: relative;
+  width: 100%;
+}
+.la-date-picker-trigger {
+  display: flex;
+  width: 100%;
+  min-height: var(--ui-field-height);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  padding: 0 var(--ui-field-padding-x);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-field-radius-lg);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font: inherit;
+  font-size: var(--ui-field-font-size);
+  text-align: left;
+  cursor: pointer;
+}
+.la-date-picker-trigger.is-placeholder {
+  color: var(--ui-color-text-disabled);
+}
+.la-date-picker-trigger:focus-visible,
+.la-date-picker-trigger[aria-expanded='true'] {
+  outline: 2px solid var(--ui-color-text);
+  outline-offset: 1px;
+}
+.la-date-picker-trigger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.la-date-picker-icon {
+  flex: none;
+  color: var(--ui-color-text-secondary);
+}
+.la-date-picker-popover {
+  position: absolute;
+  top: calc(100% + var(--ui-space-1-5));
+  left: 0;
+  z-index: 40;
+  width: min(100%, 18.5rem);
+  padding: var(--ui-space-3);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ui-color-shadow) 14%, transparent);
+}
+.la-calendar {
+  display: grid;
+  gap: var(--ui-space-3);
+}
+.la-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.la-calendar-month {
+  margin: 0;
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+  color: var(--ui-color-text);
+}
+.la-calendar-nav-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-control-height-sm);
+  height: var(--ui-control-height-sm);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-xl);
+  line-height: 1;
+  cursor: pointer;
+}
+.la-calendar-nav-btn:hover {
+  background: var(--ui-color-surface-hover);
+}
+.la-calendar-weekdays,
+.la-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--ui-space-1);
+}
+.la-calendar-weekdays span {
+  display: grid;
+  place-items: center;
+  min-height: var(--ui-control-height-sm);
+  color: var(--ui-color-text-tertiary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-calendar-day {
+  display: grid;
+  place-items: center;
+  min-height: var(--ui-control-height-sm);
+  border: var(--ui-border-width) solid transparent;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--ui-color-text);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  cursor: pointer;
+}
+.la-calendar-day:hover:not(:disabled):not(.is-empty) {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-primary);
+}
+.la-calendar-day.is-today:not(.is-selected) {
+  border-color: color-mix(in srgb, var(--ui-color-primary) 45%, transparent);
+}
+.la-calendar-day.is-selected {
+  background: var(--ui-color-primary);
+  color: var(--ui-color-on-primary);
+}
+.la-calendar-day:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.la-calendar-day.is-empty {
+  pointer-events: none;
+}
+
 .la-select-menu button {
   display: block;
   width: 100%;
@@ -2563,7 +2690,8 @@ ol.la-extension-steps,
 .la-profile {
   display: grid;
   gap: var(--ui-space-5);
-  max-width: 980px;
+  width: 100%;
+  max-width: none;
 }
 .la-profile-preference-group > div:first-child p,
 .la-profile-identity p,
@@ -2852,7 +2980,8 @@ body {
   color: var(--ui-color-on-primary);
 }
 .la-profile {
-  max-width: 1050px;
+  width: 100%;
+  max-width: none;
   gap: var(--ui-space-4-5);
 }
 .la-profile-tabs {
@@ -7631,6 +7760,99 @@ a {
   }
 }
 
+/* Page names stay on one line in the full sidebar. */
+.la-sidebar .la-nav button > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Shown only in the icon rail, for submenu items that have no icon in the full sidebar. */
+.la-sidebar-rail-icon {
+  display: none;
+}
+
+/* Narrow desktop window: the sidebar becomes an icon rail so the page keeps its width. */
+@media (max-width: 1100px) {
+  .la-shell {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .la-sidebar {
+    padding-right: var(--ui-space-1-5);
+    padding-left: var(--ui-space-1-5);
+  }
+  .la-brand {
+    justify-content: center;
+    margin-right: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .la-brand-wordmark,
+  .la-sidebar-search,
+  .la-nav-group,
+  .la-sidebar .la-nav button > span,
+  .la-sidebar .la-nav .la-nav-caret,
+  .la-sidebar .la-nav button[aria-current='page']::after,
+  .la-sidebar-footer > span {
+    display: none;
+  }
+  .la-brand-symbol,
+  .la-sidebar-rail-icon {
+    display: block;
+  }
+  .la-sidebar .la-nav {
+    margin: 0;
+    padding: 0;
+  }
+  .la-sidebar .la-nav button,
+  .la-sidebar .la-nav .la-sidebar-settings-children button {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+  .la-sidebar .la-nav .la-sidebar-settings-children {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .la-sidebar .la-nav .la-sidebar-settings-children button {
+    font-size: 0;
+  }
+  .la-sidebar .la-nav button[aria-current='page']::before,
+  .la-sidebar .la-nav .la-sidebar-settings-children button[aria-current='page']::before {
+    left: 0;
+  }
+  .la-sidebar-footer {
+    width: 100%;
+    justify-content: center;
+    margin-right: 0;
+    margin-left: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .la-topbar {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--ui-space-3);
+    min-height: 0;
+    padding: var(--ui-space-3) var(--ui-space-4);
+  }
+  .la-topbar-heading {
+    flex: 1 1 160px;
+  }
+  .la-topbar h1,
+  .la-topbar-back {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .la-topbar h1 {
+    font-size: var(--ui-text-2xl);
+  }
+}
+
 /* Splash (and license) background: brand-gradient dot grid with a soft glow behind the content. */
 .la-splash__background.la-splash__dots {
   opacity: 1;
@@ -8306,8 +8528,223 @@ a {
 }
 .la-license-settings {
   display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(15rem, 3fr);
+  align-items: start;
   gap: var(--ui-space-5);
-  max-width: 860px;
+  width: 100%;
+  max-width: none;
+}
+.la-license-settings-main {
+  display: grid;
+  gap: var(--ui-space-5);
+  min-width: 0;
+}
+.la-license-settings-aside {
+  min-width: 0;
+  position: sticky;
+  top: var(--ui-space-4);
+}
+/* Beat the shared .la-bento two-column rule so the right side stacks: user info, then facts. */
+.la-license-settings .la-license-bento.la-bento {
+  grid-template-columns: 1fr;
+  grid-auto-rows: minmax(0, auto);
+  gap: var(--ui-space-4);
+}
+.la-license-bento .la-bento-tile {
+  aspect-ratio: 2 / 1;
+  width: 100%;
+  min-height: 0;
+  padding: var(--ui-space-5);
+  border-radius: var(--ui-radius-2xl);
+}
+.la-license-user-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+  overflow: hidden;
+  color: var(--ui-color-on-primary);
+  box-shadow: var(--ui-shadow-md);
+}
+/* Layered brand background: depth orbs, soft sheen, and a faint grid over the gradient. */
+.la-license-bento .la-license-user-tile.is-brand {
+  background:
+    radial-gradient(
+      circle at 92% 12%,
+      color-mix(in srgb, var(--ui-color-on-primary) 26%, transparent),
+      transparent 38%
+    ),
+    radial-gradient(
+      circle at 8% 92%,
+      color-mix(in srgb, var(--ui-brand-accent) 65%, transparent),
+      transparent 46%
+    ),
+    radial-gradient(
+      circle at 55% 40%,
+      color-mix(in srgb, var(--ui-brand-primary) 40%, transparent),
+      transparent 55%
+    ),
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--ui-brand-accent) 72%, var(--ui-brand-primary)),
+      var(--ui-brand-primary) 46%,
+      var(--ui-brand-primary-hover)
+    );
+}
+.la-license-bento .la-license-user-tile.is-brand::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      125deg,
+      transparent 28%,
+      color-mix(in srgb, var(--ui-color-on-primary) 14%, transparent) 48%,
+      transparent 68%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ui-color-on-primary) 18%, transparent) 1px,
+      transparent 1.4px
+    );
+  background-size: auto, 16px 16px;
+  pointer-events: none;
+}
+.la-license-bento .la-license-user-tile.is-brand::after {
+  content: '';
+  position: absolute;
+  right: calc(var(--ui-space-8) * -1);
+  bottom: calc(var(--ui-space-8) * -1);
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  border: var(--ui-border-width) solid color-mix(in srgb, var(--ui-color-on-primary) 22%, transparent);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ui-color-on-primary) 16%, transparent),
+    transparent 70%
+  );
+  pointer-events: none;
+}
+.la-license-user-tile small {
+  position: relative;
+  color: color-mix(in srgb, var(--ui-color-on-primary) 78%, transparent);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.la-license-user-tile > strong {
+  position: relative;
+  font-size: var(--ui-text-4xl);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ui-color-on-primary);
+  overflow-wrap: anywhere;
+}
+.la-license-user-email {
+  position: relative;
+  color: color-mix(in srgb, var(--ui-color-on-primary) 88%, transparent);
+  font-size: var(--ui-text-md);
+  overflow-wrap: anywhere;
+}
+.la-license-user-tags {
+  position: absolute;
+  top: var(--ui-space-5);
+  right: var(--ui-space-5);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--ui-space-2);
+  max-width: calc(100% - var(--ui-space-8));
+}
+/* Solid surface pills so Active / Admin stay readable on the brand tile (incl. dark theme). */
+.la-license-bento .la-license-user-tile .la-license-badge,
+.la-license-bento .la-license-user-tile .la-license-role,
+.la-license-bento .la-license-user-tile .la-license-role.is-admin {
+  border: 0;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-primary);
+  box-shadow: var(--ui-shadow-sm);
+}
+.la-license-bento .la-license-user-tile .la-license-badge {
+  color: var(--ui-color-success);
+}
+.la-license-facts-tile {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ui-space-4);
+  align-content: center;
+}
+.la-license-bento .la-license-facts-tile.is-soft {
+  background:
+    radial-gradient(
+      circle at 100% 0%,
+      color-mix(in srgb, var(--ui-color-primary) 18%, transparent),
+      transparent 42%
+    ),
+    linear-gradient(160deg, var(--ui-color-primary-soft), var(--ui-color-surface) 72%);
+}
+.la-license-bento .la-license-facts-tile.is-soft::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ui-color-primary) 14%, transparent) 1px,
+    transparent 1.4px
+  );
+  background-size: 16px 16px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.la-license-fact,
+.la-license-fact-tags {
+  position: relative;
+  z-index: 1;
+}
+.la-license-fact {
+  display: grid;
+  gap: var(--ui-space-1);
+}
+.la-license-fact strong {
+  font-size: var(--ui-text-4xl);
+  line-height: 1;
+  color: var(--ui-color-text);
+}
+.la-license-fact span {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-license-fact-tags {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+.la-license-fact-tags span {
+  padding: var(--ui-space-1) var(--ui-space-2-5);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+}
+@media (max-width: 1100px) {
+  .la-license-settings {
+    grid-template-columns: 1fr;
+  }
+  .la-license-settings-aside {
+    position: static;
+  }
 }
 /* Card colours: an inverse panel in light mode; in dark mode a dark, green-tinted panel with light text. */
 .la-license-card {
@@ -8542,6 +8979,92 @@ a {
   border-color: color-mix(in srgb, var(--ui-color-accent) 60%, transparent);
   background: color-mix(in srgb, var(--ui-color-accent) 25%, transparent);
   color: var(--ui-color-accent);
+}
+.la-license-role {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ui-space-1) var(--ui-space-2-5);
+  border-radius: var(--ui-radius-full);
+  border: var(--ui-border-width) solid color-mix(in srgb, var(--la-card-fg) 28%, transparent);
+  background: color-mix(in srgb, var(--la-card-fg) 12%, transparent);
+  color: var(--la-card-fg);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+  text-transform: capitalize;
+}
+.la-license-role.is-admin {
+  border-color: color-mix(in srgb, var(--ui-color-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-color-primary) 18%, transparent);
+  color: var(--ui-color-primary);
+}
+
+/* Settings → Users (admin licenses only): listing on the page, Add user in the shared right panel. */
+.la-users {
+  display: grid;
+  gap: var(--ui-space-4);
+}
+.la-users .la-section-heading {
+  align-items: center;
+  margin-top: 0;
+}
+.la-users-drawer .la-select,
+.la-users-drawer .la-select-trigger,
+.la-users-drawer .la-date-picker,
+.la-users-drawer input {
+  width: 100%;
+}
+.la-users-drawer > .la-choice-hint {
+  margin: calc(var(--ui-space-2) * -1) 0 0;
+}
+.la-users-created {
+  padding: var(--ui-space-3) var(--ui-space-3-5);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-field-radius-lg);
+  background: var(--ui-color-surface);
+}
+.la-users-created code {
+  display: block;
+  word-break: break-all;
+  font-size: var(--ui-text-md);
+  line-height: 1.5;
+}
+.la-users-copy {
+  min-height: var(--ui-control-height-lg);
+  padding: 0 var(--ui-space-4);
+  border: var(--ui-border-width) solid var(--ui-color-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-text);
+  font-weight: var(--ui-weight-strong);
+  cursor: pointer;
+}
+.la-users-copy:hover {
+  background: var(--ui-color-surface-hover);
+}
+.la-users-message,
+.la-users-empty {
+  margin: 0;
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-md);
+}
+.la-users-error {
+  margin: 0;
+  color: var(--ui-color-danger);
+  font-size: var(--ui-text-md);
+}
+.la-users-role {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ui-space-0-5) var(--ui-space-2);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  text-transform: capitalize;
+}
+.la-users-role.is-admin {
+  background: color-mix(in srgb, var(--ui-color-primary) 16%, transparent);
+  color: var(--ui-color-primary);
 }
 
 /* Email Templates: listing, right-side editor, and delete confirmation. */
@@ -8862,22 +9385,6 @@ a {
   justify-content: space-between;
   gap: var(--ui-space-3);
   margin-bottom: var(--ui-space-3);
-}
-.la-scraper-back {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-1-5);
-  padding: var(--ui-space-1-5) var(--ui-space-2-5);
-  border: var(--ui-border);
-  border-radius: var(--ui-radius-md);
-  background: var(--ui-color-surface);
-  color: var(--ui-color-text);
-  font: inherit;
-  font-size: var(--ui-text-sm);
-  cursor: pointer;
-}
-.la-scraper-back svg {
-  transform: rotate(180deg);
 }
 .la-scraper-state {
   display: inline-flex;
@@ -9678,6 +10185,19 @@ a {
   white-space: nowrap;
 }
 
+/* Linux without Python 3: the package-manager command, in place of Install Python. */
+.la-python-command {
+  flex: none;
+  padding: var(--ui-space-1-5) var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-xs);
+  user-select: all;
+}
+
 /* Install Python: a window like LeadsGhr Setup (dot grid, logos, steps, progress) over the page. */
 .la-pyinst-backdrop {
   position: fixed;
@@ -9846,8 +10366,28 @@ a {
 .la-zillow-more {
   align-self: center;
 }
-.la-zillow-back {
-  align-self: flex-start;
+/* Zillow results: the description on the left and the run state on the right, one line. */
+.la-zillow-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  margin-bottom: var(--ui-space-3);
+}
+.la-zillow-status-line .la-maps-scan-status {
+  flex: 1;
+  min-width: 0;
+}
+.la-zillow-status-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.la-zillow-status-line .la-scraper-state {
+  flex: none;
+  white-space: nowrap;
 }
 /* Zillow results table: the New Search Locations pager under the table. */
 .la-zillow-pager {

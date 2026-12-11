@@ -108,17 +108,21 @@ const JOBS_REFRESH_MS = 5000
 /**
  * Zillow Scraper (Discovery tools), laid out like the LeadsGhr Scraper page: two bento tiles (what it does, and how to
  * install LeadsGhr Zillow), then every job sent to the extension with its status, locations, and agents, each with
- * Open results. Start scraping opens the setup view (states and locations); Start records them as a coverage run and
- * sends the job to the extension (apps/desktop/src/zillow.ts).
+ * Open results. Start scraping opens the setup view (states and locations). The header's back control returns to the
+ * overview, and Start under the location list records them as a coverage run and sends the job to the extension
+ * (apps/desktop/src/zillow.ts).
  */
 export function ZillowPage({
   preferences,
   actionRef,
+  backRef,
   onStatusChange,
   onViewChange,
 }: {
   preferences: DesktopPreferences
   actionRef?: MutableRefObject<(() => void) | null>
+  /** Set while a nested view is open so the page header's back control can return to the overview. */
+  backRef?: MutableRefObject<(() => void) | null>
   onStatusChange?(status: ZillowStatus): void
   /** The page's views: the overview tiles, the setup view (states and locations), and the results table. */
   onViewChange?(view: ZillowView): void
@@ -139,7 +143,7 @@ export function ZillowPage({
   }
 
   useEffect(() => {
-    // The page always opens on the overview; tell the header so its button reads Start scraping.
+    // The page always opens on the overview; the header shows Start scraping only on that view.
     onViewChange?.('overview')
     void bridge()?.zillowStatus?.().then((current) => current && apply(current))
     void bridge()?.latestZillowCoverage?.().then((latest) => setSummary(latest ?? null))
@@ -224,6 +228,14 @@ export function ZillowPage({
     }
   })
 
+  useEffect(() => {
+    if (!backRef) return
+    backRef.current = () => show('overview')
+    return () => {
+      backRef.current = null
+    }
+  })
+
   const resultsRunId = openRunId ?? status.progress?.runId ?? summary?.runId ?? null
   if (view === 'results' && resultsRunId)
     return (
@@ -232,15 +244,11 @@ export function ZillowPage({
         progress={status.progress ?? null}
         revision={status.revision ?? 0}
         preferences={preferences}
-        onBack={() => show('overview')}
       />
     )
   if (view === 'setup')
     return (
       <section className="la-ext-page">
-        <button type="button" className="la-scraper-back la-zillow-back" onClick={() => show('overview')}>
-          <Icon name="chevron" size={14} /> Zillow Scraper
-        </button>
         {message ? (
           <p className="la-mailer-status la-scraper-error" role="status">
             {message}
@@ -255,6 +263,16 @@ export function ZillowPage({
         ) : (
           <p className="la-mailer-status">Loading the US location inventory…</p>
         )}
+        <div className="la-search-start">
+          <p className="la-choice-footnote">
+            {selected.size
+              ? `${selected.size.toLocaleString()} ${selected.size === 1 ? 'location' : 'locations'} selected.`
+              : 'Select at least one state and location.'}
+          </p>
+          <button type="button" disabled={!selected.size} onClick={() => void toggle()}>
+            Start
+          </button>
+        </div>
       </section>
     )
 
@@ -280,9 +298,9 @@ export function ZillowPage({
           title="Install LeadsGhr Zillow"
           art={<ExtensionInstallSteps firstStep="Select Install LeadsGhr Zillow below" lastStep="Choose its data folder on its page" />}
         >
-          Select Install LeadsGhr Zillow, then load C:\LeadsGhr\extensions\leadsghr-zillow in a Chrome profile kept
-          for this. To update, install again and press Reload in chrome://extensions. LeadsGhr brings its own Python for
-          reading agent profiles (Preferences → Zillow → Python).
+          Select Install LeadsGhr Zillow, then load the folder it shows (in the LeadsGhr folder) in a Chrome profile
+          kept for this. To update, install again and press Reload in chrome://extensions. Python for reading agent
+          profiles: Preferences → Zillow → Python.
           <span className="la-zillow-install">
             <Button type="button" onClick={() => void installExtension()}>
               <Icon name="download" size={16} /> Install LeadsGhr Zillow

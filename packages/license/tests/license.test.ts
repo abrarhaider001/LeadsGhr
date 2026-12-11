@@ -28,6 +28,9 @@ const stored = (lastCheckedAt: string, expiresAt = '2099-01-01T00:00:00Z'): Stor
   products: { desktop: 'used' },
   activatedAt: '2026-11-20T00:00:00Z',
   lastCheckedAt,
+  role: 'user',
+  name: 'Test User',
+  email: 'test@example.com',
 })
 
 test('32-character keys with special characters are read from pasted text', () => {
@@ -52,10 +55,16 @@ test('activation stores the license only when the service says active', async ()
       expiresAt: '2099-01-01T00:00:00Z',
       keyEnd: KEY.slice(-8),
       products: { desktop: 'used', mailer: 'available' },
+      role: 'admin',
+      name: 'Ali Khan',
+      email: 'ali@example.com',
     }),
   )
   assert.equal(ok.view.state, 'active')
+  assert.equal(ok.view.state === 'active' && ok.view.role, 'admin')
+  assert.equal(ok.view.state === 'active' && ok.view.email, 'ali@example.com')
   assert.equal(ok.stored?.key, KEY)
+  assert.equal(ok.stored?.role, 'admin')
   const used = await activateLicense(KEY, 'mailer', 'install-2', answer({ status: 'used' }))
   assert.equal(used.stored, null)
   assert.equal(used.view.state === 'locked' && used.view.reason, 'used')
@@ -136,6 +145,24 @@ test('the mode is read from a .env file line', () => {
 test('the local mode view is active and never expires', () => {
   const view = localLicenseView(new Date('2026-11-24T00:00:00Z'))
   assert.equal(view.state, 'active')
-  assert.ok(view.state === 'active' && view.local && new Date(view.expiresAt).getFullYear() === 9999)
+  assert.ok(view.state === 'active' && view.local && view.role === 'admin')
+  assert.ok(view.state === 'active' && new Date(view.expiresAt).getFullYear() === 9999)
+})
+
+test('offline grace keeps the stored role and email', async () => {
+  const recent = await checkStoredLicense(
+    {
+      ...stored(new Date(Date.now() - 2 * 86400000).toISOString()),
+      role: 'admin',
+      name: 'Admin',
+      email: 'admin@example.com',
+    },
+    'desktop',
+    'install-1',
+    offline,
+  )
+  assert.equal(recent.view.state, 'active')
+  assert.equal(recent.view.state === 'active' && recent.view.role, 'admin')
+  assert.equal(recent.view.state === 'active' && recent.view.email, 'admin@example.com')
 })
 

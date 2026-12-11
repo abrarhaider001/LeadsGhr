@@ -30,7 +30,7 @@ In **New Search**, choose the niche, state, and locations, then select **Send to
 
 - creates a search run (source **Google Search**) in the local database,
 - adds a job to `jobs.json` in the Scraper's data folder: one search per location, `<niche> in <place>`,
-- opens **Scraper Results** for that run.
+- opens **Scraper Results** for that run. The page header's `<` returns to New Search. From the Jobs table, **Open results** opens the same screen and `<` returns to LeadsGhr Scraper.
 
 Every job you send is **saved in a list** (newest first, up to 50), so you can send several now and run them later, one at a time, in any order.
 

@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import {
   parseZillowProfile,
   ZILLOW_TIMING_LIMITS,
@@ -29,6 +29,23 @@ export type ProfileWorkerOptions = {
   showChrome: boolean
   showTerminal: boolean
   pauseSec: number
+}
+
+/**
+ * Linux: a terminal program to show the Python script in (Show the terminal that starts Chrome), with the arguments
+ * that come before the command it runs. The desktop's default (x-terminal-emulator on Debian and Ubuntu) first, then
+ * common ones. None found: the script runs hidden.
+ */
+function linuxTerminal(): { command: string; args: string[] } | null {
+  const options: { command: string; args: string[] }[] = [
+    { command: 'x-terminal-emulator', args: ['-T', 'LeadsGhr Zillow', '-e'] },
+    { command: 'gnome-terminal', args: ['--title=LeadsGhr Zillow', '--'] },
+    { command: 'konsole', args: ['-p', 'tabtitle=LeadsGhr Zillow', '-e'] },
+    { command: 'xfce4-terminal', args: ['--title=LeadsGhr Zillow', '-x'] },
+    { command: 'xterm', args: ['-T', 'LeadsGhr Zillow', '-e'] },
+  ]
+  const folders = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+  return options.find((option) => folders.some((folder) => existsSync(join(folder, option.command)))) ?? null
 }
 
 export function createZillowProfileWorkers({
@@ -107,11 +124,18 @@ export function createZillowProfileWorkers({
       'utf8',
     )
     await writeFile(output, '', 'utf8')
-    if (settings.showTerminal) {
+    const terminal = settings.showTerminal && process.platform !== 'win32' ? linuxTerminal() : null
+    if (settings.showTerminal && process.platform === 'win32') {
       // Its own visible terminal window, like running the script yourself.
       spawn('cmd.exe', [`/c start "LeadsGhr Zillow" ${launch} -u "${script}" "${jobFile}"`], {
         windowsHide: true,
         windowsVerbatimArguments: true,
+        detached: true,
+        stdio: 'ignore',
+      }).unref()
+    } else if (terminal) {
+      // Linux: the first terminal program found opens the script in its own window.
+      spawn(terminal.command, [...terminal.args, python.command, ...python.args, '-u', script, jobFile], {
         detached: true,
         stdio: 'ignore',
       }).unref()

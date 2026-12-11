@@ -1,11 +1,13 @@
 /*
  * LeadsGhr license keys (see AGENTS.md, "License keys").
  *
- * The admin creates keys in Supabase (`select create_license_key(...)`). A key can be activated once per
- * product (the desktop app, LeadsGhr Mailer, LeadsGhr Tracker, and any future extension); the activation is
- * bound to one installation through a random installation ID. Every product checks its key with the
- * `license` Edge Function when it starts and shows the license screen when the key is missing, expired,
- * revoked, or used elsewhere. Only the key, product, installation ID, and dates ever reach Supabase.
+ * The owner creates the first admin key in Supabase (`select create_license_key(..., 'admin')`). Admins can
+ * then create more users from Settings → Users in the desktop app. A key is either `admin` or `user` and
+ * always has a name and email. A key can be activated once per product; the activation is bound to one
+ * installation through a random installation ID. Every product checks its key with the `license` Edge
+ * Function when it starts and shows the license screen when the key is missing, expired, revoked, or used
+ * elsewhere. Only licensing identity (key, name, email, role, product, installation ID, and dates) ever
+ * reaches Supabase — never leads, recipients, or message content.
  */
 
 /**
@@ -24,11 +26,22 @@ export function modeFromEnvFile(text: string): string | undefined {
   return line?.[1].replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2')
 }
 
-/** The license view used in local mode: active, with nothing to check, copy, or renew. */
+/** Roles a license key can carry. Admins manage users; users run the same products without that page. */
+export const LICENSE_ROLES = ['admin', 'user'] as const
+export type LicenseRole = (typeof LICENSE_ROLES)[number]
+
+export function isLicenseRole(value: unknown): value is LicenseRole {
+  return value === 'admin' || value === 'user'
+}
+
+/** The license view used in local mode: active as admin, with nothing to check, copy, or renew. */
 export function localLicenseView(now = new Date()): LicenseView {
   return {
     state: 'active',
     local: true,
+    role: 'admin',
+    name: 'Local',
+    email: '',
     expiresAt: '9999-12-31T00:00:00.000Z',
     keyEnd: '',
     keyLength: 0,
@@ -69,12 +82,38 @@ export type LicenseResponse = {
   keyEnd?: string
   products?: ProductSlots
   activatedAt?: string
+  role?: LicenseRole
+  name?: string
+  email?: string
+  /** Present only after an admin creates a user; the full key is shown once. */
+  licenseKey?: string
+  users?: LicenseUserSummary[]
+  error?: string
 }
 export type LicenseRequest = {
-  action: 'activate' | 'check'
+  action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user'
   key: string
   product: LicenseProduct
   installationId: string
+  name?: string
+  email?: string
+  role?: LicenseRole
+  expiresAt?: string
+  /** Target license id when an admin revokes another user. */
+  userId?: string
+}
+
+/** One row on Settings → Users (never includes the full key). */
+export type LicenseUserSummary = {
+  id: string
+  name: string
+  email: string
+  role: LicenseRole
+  expiresAt: string
+  revokedAt: string | null
+  createdAt: string
+  keyEnd: string
+  products: ProductSlots
 }
 
 /** What a product keeps locally (encrypted). The full key never leaves this record. */
@@ -85,12 +124,18 @@ export type StoredLicense = {
   products: ProductSlots
   activatedAt: string
   lastCheckedAt: string
+  role: LicenseRole
+  name: string
+  email: string
 }
 
 /** What the UI is allowed to see: never the full key. */
 export type LicenseView =
   | {
       state: 'active'
+      role: LicenseRole
+      name: string
+      email: string
       expiresAt: string
       keyEnd: string
       keyLength?: number
@@ -178,15 +223,119 @@ export async function callLicenseService(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(request),
   })
-  if (response.status >= 500)
-    throw new Error(`License service unavailable (HTTP ${response.status})`)
   const data = (await response.json().catch(() => null)) as LicenseResponse | null
+  if (response.status >= 500 && !data?.status)
+    throw new Error(data?.error || `License service unavailable (HTTP ${response.status})`)
   if (
     !data ||
-    !['active', 'invalid', 'expired', 'revoked', 'used', 'not_activated'].includes(data.status)
+    !['active', 'invalid', 'expired', 'revoked', 'used', 'not_activated'].includes(data.status ?? '')
   )
-    throw new Error('Unexpected answer from the license service')
+    throw new Error(data?.error || 'Unexpected answer from the license service')
   return data
+}
+
+const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** True when the value is a usable email for a license user. */
+export function isLicenseEmail(value: string): boolean {
+  return EMAIL_PATTERN.test(value.trim())
+}
+
+/** Admin-only: list every license user (name, email, role, expiry; never the full key). */
+export async function listLicenseUsers(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; users: LicenseUserSummary[] } | { ok: false; message: string }> {
+  try {
+    const response = await callLicenseService(
+      { action: 'list_users', key, product, installationId },
+      fetchImpl,
+    )
+    if (response.error && !Array.isArray(response.users))
+      return { ok: false, message: response.error }
+    if (response.status !== 'active' || !Array.isArray(response.users))
+      return { ok: false, message: response.error || 'Only an admin license can manage users.' }
+    return { ok: true, users: response.users }
+  } catch {
+    return {
+      ok: false,
+      message: 'The license service did not answer. Check your internet connection and try again.',
+    }
+  }
+}
+
+/** Admin-only: create a user license and return the new key once. */
+export async function createLicenseUser(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  input: { name: string; email: string; role: LicenseRole; expiresAt: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<
+  | { ok: true; licenseKey: string; user: LicenseUserSummary }
+  | { ok: false; message: string }
+> {
+  const name = input.name.trim()
+  const email = input.email.trim().toLowerCase()
+  if (!name) return { ok: false, message: "Enter the person's name." }
+  if (!isLicenseEmail(email)) return { ok: false, message: 'Enter a valid email address.' }
+  if (!isLicenseRole(input.role)) return { ok: false, message: 'Choose admin or user.' }
+  if (!input.expiresAt || Number.isNaN(Date.parse(input.expiresAt)))
+    return { ok: false, message: 'Choose an expiry date in the future.' }
+  try {
+    const response = await callLicenseService(
+      {
+        action: 'create_user',
+        key,
+        product,
+        installationId,
+        name,
+        email,
+        role: input.role,
+        expiresAt: input.expiresAt,
+      },
+      fetchImpl,
+    )
+    if (response.error && (!response.licenseKey || !response.users?.[0]))
+      return { ok: false, message: response.error }
+    if (response.status !== 'active' || !response.licenseKey || !response.users?.[0])
+      return { ok: false, message: response.error || 'Could not create the user.' }
+    return { ok: true, licenseKey: response.licenseKey, user: response.users[0] }
+  } catch {
+    return {
+      ok: false,
+      message: 'The license service did not answer. Check your internet connection and try again.',
+    }
+  }
+}
+
+/** Admin-only: turn another user’s key off. */
+export async function revokeLicenseUser(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  userId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; users: LicenseUserSummary[] } | { ok: false; message: string }> {
+  if (!userId.trim()) return { ok: false, message: 'Choose a user to revoke.' }
+  try {
+    const response = await callLicenseService(
+      { action: 'revoke_user', key, product, installationId, userId: userId.trim() },
+      fetchImpl,
+    )
+    if (response.error && !Array.isArray(response.users))
+      return { ok: false, message: response.error }
+    if (response.status !== 'active' || !Array.isArray(response.users))
+      return { ok: false, message: response.error || 'Could not revoke that user.' }
+    return { ok: true, users: response.users }
+  } catch {
+    return {
+      ok: false,
+      message: 'The license service did not answer. Check your internet connection and try again.',
+    }
+  }
 }
 
 /** True while the last successful check is recent enough to keep working without the license service. */
@@ -206,6 +355,11 @@ export function applyLicenseResponse(
   now = new Date(),
 ): { stored: StoredLicense | null; view: LicenseView } {
   if (response.status === 'active' && response.expiresAt && response.keyEnd) {
+    const role = isLicenseRole(response.role)
+      ? response.role
+      : isLicenseRole(previous?.role)
+        ? previous.role
+        : 'user'
     const stored: StoredLicense = {
       key,
       expiresAt: response.expiresAt,
@@ -213,11 +367,17 @@ export function applyLicenseResponse(
       products: response.products ?? previous?.products ?? {},
       activatedAt: response.activatedAt ?? previous?.activatedAt ?? now.toISOString(),
       lastCheckedAt: now.toISOString(),
+      role,
+      name: (response.name ?? previous?.name ?? '').trim(),
+      email: (response.email ?? previous?.email ?? '').trim().toLowerCase(),
     }
     return {
       stored,
       view: {
         state: 'active',
+        role: stored.role,
+        name: stored.name,
+        email: stored.email,
         expiresAt: stored.expiresAt,
         keyEnd: stored.keyEnd,
         keyLength: stored.key.length,
@@ -269,6 +429,9 @@ export async function checkStoredLicense(
         stored,
         view: {
           state: 'active',
+          role: isLicenseRole(stored.role) ? stored.role : 'user',
+          name: stored.name ?? '',
+          email: stored.email ?? '',
           expiresAt: stored.expiresAt,
           keyEnd: stored.keyEnd,
           keyLength: stored.key.length,

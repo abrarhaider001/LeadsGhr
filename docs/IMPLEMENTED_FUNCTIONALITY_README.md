@@ -504,7 +504,7 @@ Known limits (from the guide): counts are "observed image loads", not reads, bec
 One command per extension builds it and puts both a ZIP and a ready-to-load folder side by side in `C:\LeadsGhr\extensions` (for example `leadsghr-mailer.zip` and `leadsghr-mailer\`). The owner loads the folder once with **Load unpacked** and afterwards only presses **Reload**; because the folder path never changes, Chrome keeps the same extension ID and its saved data.
 
 **How it is implemented**
-1. Commands: `pnpm.cmd build:extension` runs `scripts/package-extension.ps1` (Tracker); `pnpm.cmd build:mailer-extension` runs `scripts/package-mailer-extension.ps1` (Mailer). Scraper and Zillow have matching scripts.
+1. Commands: `pnpm build:extensions` builds all four; `build:extension` (Tracker), `build:mailer-extension`, `build:scraper-extension`, and `build:zillow-extension` build one. All run `scripts/package-extension.mjs <name>` (Node, Windows and Linux; it replaced the four PowerShell scripts and `expand-extension-zip.ps1` in December 2026).
 2. Each script: builds the extension (Vite) into `dist`, checks `manifest.json` exists, compresses `dist` to the repository ZIP (`apps/mailer-extension/leadsghr-mailer.zip`, `apps/extension/leadsghr-tracker.zip`), copies it to `C:\LeadsGhr\extensions\`, empties the same-named folder **except its `data` folder**, and unpacks the ZIP there with `Expand-ExtensionZip` (`scripts/expand-extension-zip.ps1`). The Mailer script also makes sure `data\` exists.
 3. `Expand-ExtensionZip` uses .NET `ZipFile` directly, refuses any ZIP entry that would land outside the target folder, and never overwrites an existing file under `data/`.
 4. Local mode: if `LEADSGHR_MODE=local` in `.env` (read by `scripts/local-mode.mjs`), the build has no license check, so the ZIP goes to a temporary file and only `C:\LeadsGhr\extensions` is updated; the committed ZIP that ships to users stays untouched.
@@ -538,7 +538,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 - The settings page (the gear) has the **Data folder** card, a **Jobs** table (sent, searches done, status, businesses, remove button) and the picked job's **Locations** table (each location's search, status such as Waiting, Reading page n, Done, Paused here, Stopped by Google, and businesses found). The run happens on this page, so it must stay open.
 - For each location the Scraper opens Google's business list in a new tab, moves down the list one business at a time like a person reading it, finds each business's website, saves it, loads more results until there are none left, and follows the next-page arrow up to the configured number of pages.
 - If Google shows a captcha, consent page, or "unusual traffic" page, the Scraper saves what it has and stops with **Stopped by Google**. It never tries to get past the check. **Resume** later continues from that location.
-- In the desktop app, the **LeadsGhr Scraper** page (sidebar, Extensions group) shows two bento tiles (what the Scraper does, how to install it), a **Download extension ZIP** button, and a **Jobs** table of every job with status, searches done, businesses, websites found and still being looked up, and **Open results**. **Scraper Results** shows the businesses in the same table as other searches (Source column says "Google Search"), with a search box, **Open data folder**, and **Export CSV**.
+- In the desktop app, the **LeadsGhr Scraper** page (sidebar, Extensions group) shows two bento tiles (what the Scraper does, how to install it), a **Download extension ZIP** button, and a **Jobs** table of every job with status, searches done, businesses, websites found and still being looked up, and **Open results**. **Scraper Results** shows the businesses in the same table as other searches (Source column says "Google Search"), with a search box, **Open data folder**, and **Export CSV**. The page header's `<` returns to New Search, or to LeadsGhr Scraper when the job was opened from the Jobs table.
 - Timing is set in **Settings → Preferences → Search → Search timing** (Careful / Normal / Faster presets, or every pause individually). It also applies to the in-app Google Search business list source.
 
 #### How it is implemented
@@ -668,7 +668,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 
 1. **The script.** `apps/zillow-extension/public/python/leadsghr_zillow_profiles.py` ships with the extension and is installed to `C:\LeadsGhr\extensions\leadsghr-zillow\python\`.
 2. **Queueing** (`apps/desktop/src/zillow-profiles.ts`, `createZillowProfileWorkers`). When a job's profile mode is `python`, each imported results page queues that run's agents whose profile is not read yet (`store.pendingProfiles`, each profile once, skipping ones already read). `leadsghr:zillow:profiles:start` resumes after a stop or check and queues a run's unread profiles; `leadsghr:zillow:profiles:stop` asks the script to stop.
-3. **Handing over a batch.** The app writes `%TEMP%\leadsghr-zillow-python\job.json` with the profile links and names, batch size (**Profile worker tabs**, 1–8, default 4), **Pause between profiles** (5–120 s, default 10), a 14-second load wait, whether Chrome is shown, the Chrome path, the Chrome profile folder `C:\LeadsGhr\data\chrome-python`, and the paths of `results.jsonl` and a `stop` file.
+3. **Handing over a batch.** The app writes `%TEMP%\leadsghr-zillow-python\job.json` with the profile links and names, batch size (**Profile worker tabs**, 1–4, default 2; a saved 5–8 is read as 4), **Pause between profiles** (5–120 s, default 10), a 14-second load wait, whether Chrome is shown, the Chrome path, the Chrome profile folder `C:\LeadsGhr\data\chrome-python`, and the paths of `results.jsonl` and a `stop` file.
 4. **Launching.** It runs `python -u leadsghr_zillow_profiles.py job.json` either in its own visible terminal window (`cmd /c start "LeadsGhr Zillow" python ...` with verbatim arguments) or hidden, per **Show the terminal that starts Chrome** (`zillowProfileShowTerminal`). **Show Chrome** (`zillowProfileShowChrome`) runs Chrome normally or headless.
 5. **Per batch, the script:** checks for the `stop` file; starts Chrome with `--remote-debugging-port=9361`, the dedicated profile folder, and the batch's profile links on the command line (one tab each); waits ~14 s; lists tabs from Chrome's local DevTools address; for each tab runs one read through a minimal built-in WebSocket client (page text, plus `tel:`, `mailto:` and Google Maps links outside the page footer); writes one JSON line per profile to `results.jsonl`; closes Chrome (`taskkill`); waits the pause; next batch. At a check page ("access to this page has been denied" or "press & hold") it writes a `check` line and a `done` line with reason `check`, and leaves that Chrome open. Any error is written as a `done` line with reason `error`.
 6. **Reading the results.** The app reads `results.jsonl` every second, turns each line into fields with `parseZillowProfile` (each value is on the line before its label; first `tel:` is the agent, second the office; the `mailto:` link is the email; the Google Maps link is the address), and saves it to `zillow_agents.profile_json`. If the script writes nothing for 10 minutes the app treats it as stopped. Unread profiles go back to the front of the queue. The state (idle, running, blocked, stopped) and message travel with `leadsghr:zillow:status`.
@@ -693,7 +693,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 #### What it does
 
 - The **Zillow Scraper** page shows two bento tiles (a picture of zillow.com drawn with placeholder shapes, and the install steps) and a **Jobs** table: every job sent to the extension, newest first (removed ones hidden), with status (Not started, Running, Paused, Stopped, Stopped by Zillow, Finished; the extension's last message on hover), locations checked of the total, agents saved, and **Open results**.
-- The results view (back button **Zillow Scraper**) shows the run state, the current location, the extension's status line and counts, the agent count, a search box (name, brokerage, location), **Read profiles** / **Stop profiles**, and **Export CSV**, above the shared table with New Search's pager (25 / 50 / 100 per page, 50 first).
+- The results view (the page header's `<` back control, the same one as Location and Crawl Results) shows one status row: the extension's message and counts on the left, and the run state on the right. Below that are the agent count, a search box (name, brokerage, location), **Read profiles** / **Stop profiles**, and **Export CSV**, above the shared table with New Search's pager (25 / 50 / 100 per page, 50 first). **Start scraping** stays on the overview header only.
 - Columns: #, Agent, Brokerage, Type (Agent or Team), Rating (with reviews), Price range, Sales (12 mo), Listed in (every location of the run the agent appeared in), Zillow profile link, plus profile columns: Team role, Phone, Office phone, Email, Office address, Total sales, Average price, Years of experience. A cell shows **-** when Zillow shows nothing or the profile is not read yet. Once read, Sales and Price range show the profile's figures.
 - The table updates live as agents and profiles are saved.
 - **Export CSV** writes `C:\LeadsGhr\exports\zillow-agents-<date-time>.csv` (UTF-8 with BOM so Excel opens it correctly; every column plus first-seen time) and offers **Show in folder**.
@@ -710,7 +710,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
 3. **IPC channels.** `leadsghr:zillow:launch`, `:status` (also pushed to windows), `:list-jobs` (Jobs table, refreshed every 5 s and when the extension saves), `:agents` (rows of a run), `:profiles:start`, `:profiles:stop`, `:export`, `:show-export` (only opens files named `zillow-agents-*.csv` in the exports folder), `leadsghr:zillow-coverage:start`, `:latest`, and the legacy `leadsghr:zillow:close` (kept for older pages; does nothing now). All inputs are validated with Zod and only accepted from app windows.
 4. **Live updates.** `zillow.ts` keeps a `revision` number that goes up whenever agents or profiles are saved (from the extension's files or the Python script), and sends it with the status. `zillow-results-view.tsx` reloads the table whenever `revision`, checked count, agent count or state changes.
 5. **CSV.** `zillowAgentsToCsv` in `packages/export/src/index.ts` builds the file with a `\uFEFF` byte-order mark and Windows line endings.
-6. **Preferences** (`desktopPreferencesSchema` in `packages/schemas/src/index.ts`): `zillowPagePauseSec` (10–120, default 20), `zillowLocationPauseSec` (15–300, default 30), `zillowProfileMode` (default `python`), `zillowProfilePauseSec` (5–120, default 10), `zillowProfileWorkers` (1–8, default 4), `zillowProfileShowChrome`, `zillowProfileShowTerminal`, and `zillowField*` booleans for each column. By default Agent, Rating, Price range, Zillow profile and all profile columns are shown; Brokerage, Type, Sales and Listed in are hidden (owner's choice, 27 Nov 2026). Every field is still saved and exported. They are listed in `PREFERENCE_SECTIONS` in `packages/schemas/src/preferences-file.ts`; the removed `zillowShowChrome` is ignored on import.
+6. **Preferences** (`desktopPreferencesSchema` in `packages/schemas/src/index.ts`): `zillowPagePauseSec` (10–120, default 20), `zillowLocationPauseSec` (15–300, default 30), `zillowProfileMode` (default `python`), `zillowProfilePauseSec` (5–120, default 10), `zillowProfileWorkers` (1–4, default 2; a saved 5–8 is read as 4), `zillowProfileShowChrome`, `zillowProfileShowTerminal`, and `zillowField*` booleans for each column. By default Agent, Rating, Price range, Zillow profile and all profile columns are shown; Brokerage, Type, Sales and Listed in are hidden (owner's choice, 27 Nov 2026). Every field is still saved and exported. They are listed in `PREFERENCE_SECTIONS` in `packages/schemas/src/preferences-file.ts`; the removed `zillowShowChrome` is ignored on import.
 7. **Screens.** `packages/app/src/zillow-page.tsx` (page, tiles, Jobs table), `zillow-coverage-picker.tsx`, `zillow-results-view.tsx`, `zillow-mark.tsx` (Zillow's house mark, used in the sidebar, the picture and the License page), and the Zillow cards in `packages/app/src/profile-page.tsx`.
 
 #### Problems we hit and how we fixed them
@@ -743,12 +743,14 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
 
 #### What it does
 
-- LeadsGhr has **no sign-up and no email verification**. The owner (admin) creates a **license key** for each person in Supabase. The key unlocks the desktop app and each Chrome extension.
+- LeadsGhr has **no sign-up and no email verification**. Each **license key** has a name, email, and role (`admin` or `user`). The owner creates the first admin key in Supabase; admins create more users from the desktop app. The key unlocks the desktop app and each Chrome extension.
+- **Roles.** An **admin** license shows **Settings → Users** and can create or revoke other keys (name, email, role, expiry). A **user** license gets the same products without that page. The sidebar footer shows Admin or User from the active license.
 - **One key, one activation per product.** One key can be activated once on each of the **Desktop app**, **LeadsGhr Mailer**, **LeadsGhr Tracker**, **LeadsGhr Scraper**, and **LeadsGhr Zillow**. Each activation is tied to the computer or browser that used it, so the key cannot be shared. Activating the desktop app leaves the extension slots free.
 - **Desktop:** after the splash screen, the app shows a full-screen license screen (headline "Unlock your lead workspace", a key illustration, a one-line key field, **Activate LeadsGhr**, and chips for the products a key covers). Nothing else opens until a key is active.
 - **Extensions:** the license screen is the first thing every extension popup or page shows (360 px wide, product logo, "License required to continue").
 - **Hidden typing:** each character shows for one second as it is typed and then turns into a dot. Pasted text turns into dots at once.
-- **Settings → License** (desktop) shows a status card: Active badge, activation date, the key at its real length with only its **last 8 characters** visible, a **copy** button, the expiry date with a progress bar and days left, a **Used on** list per product with **Check now**, and a privacy note.
+- **Settings → License** (desktop) shows a status card: Active badge, Admin/User role, licensed-to name and email, activation date, the key at its real length with only its **last 8 characters** visible, a **copy** button, the expiry date with a progress bar and days left, a **Used on** list per product with **Check now**, and a privacy note.
+- **Settings → Users** (admin licenses only) lists every key on the page; **Add user** in the page header opens a right-side drawer to create one (name, email, role, expiry). After create, the desktop main process emails the new key to that address with Gmail (nodemailer, `EMAIL_USER` / `EMAIL_PASSWORD` in the repository `.env`) and still shows the full key once in the drawer so the admin can copy it if the email fails.
 - **Expiry:** a key has an expiry date. An expired, revoked, or wrongly used key cannot be renewed by the user. The screen tells them to ask the admin for a new key, with a clear message for each case (does not exist, expired on a date, turned off, used on another computer, not activated here, offline too long, service not answering).
 - **Start-up check:** every product checks its key with Supabase on start. The desktop app does it during the splash screen. Extensions do it at browser start-up and when a popup opens, at most once an hour. If the key is expired, revoked, or used elsewhere, the local license is removed and the license screen returns.
 - **Offline grace:** without internet a product keeps working for **7 days** after its last successful check (`OFFLINE_GRACE_DAYS`).
@@ -760,8 +762,9 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `LICENSE_PRODUCTS` lists the slots: `desktop`, `mailer`, `tracker`, `scraper`, `zillow`.
    - `LICENSE_ENDPOINT` is the URL of the Supabase Edge Function `license`.
    - `normalizeLicenseKey` removes spaces and line breaks. It accepts a 32-character key that matches the alphabet exactly (case-sensitive), or an older 64-character hex key, which it lower-cases.
-   - `callLicenseService` sends `POST { action: 'activate' | 'check', key, product, installationId }`. It throws only when the service cannot be reached (an HTTP 5xx status or an unexpected answer), so the caller can decide whether offline use is allowed.
-   - `applyLicenseResponse` turns an answer into a `StoredLicense` (the full key, expiry, last 8 characters, product slots, activation date, and last check time) and a `LicenseView`. The view is all the UI ever receives, and it never contains the full key.
+   - `callLicenseService` sends `POST { action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user', key, product, installationId, ... }`. It throws only when the service cannot be reached (an HTTP 5xx status or an unexpected answer), so the caller can decide whether offline use is allowed.
+   - `applyLicenseResponse` turns an answer into a `StoredLicense` (the full key, role, name, email, expiry, last 8 characters, product slots, activation date, and last check time) and a `LicenseView`. The view is all the UI ever receives, and it never contains the full key.
+   - `listLicenseUsers`, `createLicenseUser`, and `revokeLicenseUser` wrap the admin actions.
    - `checkStoredLicense` runs the start-up check. When the service cannot be reached, `withinOfflineGrace` allows 7 days from `lastCheckedAt`, provided the key has not expired. After that the product locks with reason `offline`.
    - `activateLicense` checks the key's format locally first, so a malformed key never reaches the service.
    - `licenseMessage` holds the plain-English text for each lock reason.
@@ -775,13 +778,15 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
      - It also adds the functions `normalize_license_key`, `create_license_key`, `reset_license_product`, and `revoke_license_key`, and the view `license_overview`, all locked to the owner.
    - `0006_license_key_32.sql` changes key generation. It hashes the name, email, creation time, and a random UUID with SHA-256, and each of the 32 bytes picks one character from a 64-character alphabet with no look-alikes or quotes (`ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*?`). It loops until the key has a capital letter, a small letter, a digit, and a special character, and is unique. The format check accepts both the 32-character format and the old 64-character hex format.
    - `0007_id_columns.sql` gives `license_activations` an `id` primary key, enforces one activation per key and product with `unique (license_id, product)`, and adds a unique `id` to `user_profile`. The migration can be run more than once safely.
+   - `0008_license_roles.sql` adds `role` (`admin` | `user`, default `user`) to `license_keys`, updates `create_license_key` to take an optional role, refreshes `license_overview`, and grants `create_license_key` to `service_role` so the Edge Function can create users for admins.
 3. **Edge Function: `supabase/functions/license/index.ts`**
    - It validates the request: the action, a product from `PRODUCTS`, and an installation ID of 16 to 100 safe characters.
    - It looks up the key and answers `invalid`, `revoked`, or `expired` when the key cannot be used.
    - It hashes the installation ID (`sha256('leadsghr-installation:' + id)`), so the raw ID is never stored.
    - On `activate` it inserts an activation if the product slot is free. If two activations race, the loser re-reads the slot and is told it is `used`.
    - On `check` it confirms that the slot belongs to this installation (`active`, `used`, or `not_activated`) and updates `last_checked_at`.
-   - Answers contain only the status, expiry date, last 8 characters, product slots, and activation date. The function reads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from its environment.
+   - On `list_users`, `create_user`, and `revoke_user` it requires an active admin key on this installation; `create_user` calls `create_license_key` and returns the new full key once.
+   - Answers contain the status, expiry date, last 8 characters, role, name, email, product slots, and activation date. The function reads `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from its environment.
 4. **Desktop: `apps/desktop/src/license.ts`**
    - The license is stored in `C:\LeadsGhr\data\license.bin` and the random installation ID in `installation.bin`. Both are encrypted with Electron `safeStorage` (Windows per-user encryption).
    - `installation.bin` is kept when a license is removed, so the same installation can activate again.
@@ -789,12 +794,13 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
      - `leadsghr:license:status` runs the start-up check once per session; `force` re-checks.
      - `leadsghr:license:activate` takes input of up to 200 characters.
      - `leadsghr:license:copy` writes the full key to the clipboard from the main process, so the key never reaches the renderer.
+     - `leadsghr:license:users:list`, `...:create`, and `...:revoke` are admin-only.
    - Every handler rejects calls that do not come from a LeadsGhr window.
    - `localMode()` returns false whenever `app.isPackaged`. Otherwise it reads `LEADSGHR_MODE` from the environment or from the repository's `.env`.
-5. **Desktop UI: `packages/app/src/license-page.tsx`**
-   - `loadLicense`, `LicenseScreen`, and `LicenseSettingsPage` live here.
+5. **Desktop UI: `packages/app/src/license-page.tsx` and `packages/app/src/users-page.tsx`**
+   - `loadLicense`, `LicenseScreen`, and `LicenseSettingsPage` live in `license-page.tsx`; `UsersPage` is the admin Users screen.
    - `packages/app/src/leads-ghr-app.tsx` starts the license check while the splash screen is showing. After the splash it shows "Checking your license..." until the answer arrives, then shows `LicenseScreen` until the state is `active`.
-   - The **License** menu item is hidden when `license.local` is true.
+   - The **License** menu item is hidden when `license.local` is true. **Users** appears only when `license.role === 'admin'` (including local mode, which is treated as admin for UI testing; creating users still needs a real admin key).
 6. **Extensions: `packages/license/src/extension.tsx`**
    - The record is kept in `chrome.storage.local`, encrypted with AES-GCM using a random 256-bit key that is also stored there. This is an allowed exception to the extension-data rule, because entering the key again recreates the record.
    - It sets the flag `leadsghr.licenseActive`, which content scripts read before acting in Gmail.
@@ -803,11 +809,12 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `scripts/local-mode.mjs` reads `LEADSGHR_MODE` when an extension is built. Each `vite.config.ts` defines `__LEADSGHR_LOCAL_MODE__`.
    - In local mode the packaging scripts (`scripts/package-*.ps1`) write the ZIP to a temporary file and update only `C:\LeadsGhr\extensions`, never the ZIPs committed in the repository.
 8. **Owner commands (Supabase SQL editor)**
-   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31');` creates a key.
-   - `select * from public.license_overview;` lists every key and where it is used.
+   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', 'admin');` creates an admin key (omit the role or pass `'user'` for a normal user).
+   - `update public.license_keys set role = 'admin' where lower(email) = 'you@example.com';` promotes an existing key.
+   - `select * from public.license_overview;` lists every key, role, and where it is used.
    - `select public.reset_license_product('<key>', 'mailer');` frees one product slot, for example after a PC is reinstalled.
    - `select public.revoke_license_key('<key>');` turns a key off.
-9. **Tests:** `packages/license/tests/license.test.ts` has 7 tests covering key format, masking, the response mapping, offline grace, and local-mode parsing.
+9. **Tests:** `packages/license/tests/license.test.ts` covers key format, masking, role/email on activation, offline grace, and local-mode parsing.
 
 **Things to know:**
 - AGENTS.md lists four product slots (desktop, Mailer, Tracker, Scraper), but the code also has a fifth, `zillow`, in both `LICENSE_PRODUCTS` and the Edge Function.
@@ -1201,3 +1208,28 @@ Found while writing this guide; these files were not changed yet:
 - `docs/components/COMPONENTS_README.md` still mentions "light lavender borders, purple accents" and a "light purple" open-item style in some places.
 - The disabled Reset Password block on the Profile page refers to "Supabase sign-in", which license keys replaced.
 - AGENTS.md lists four license product slots, but the code also has `zillow`.
+
+## Part 5: Windows and Linux
+
+LeadsGhr runs on both since December 2026 (`feature/linux-support`).
+
+| Area | Windows | Linux |
+| --- | --- | --- |
+| LeadsGhr folder (data, exports, extensions, settings) | `C:\LeadsGhr` | `~/LeadsGhr` (`apps/desktop/src/paths.ts`, `scripts/lib/leadsghr-files.mjs`) |
+| Installer and updates | Branded `LeadsGhr-Setup.exe` web installer, auto-update | `LeadsGhr-x86_64.AppImage` (auto-updates through `latest-linux.yml`) and `LeadsGhr-amd64.deb`, built by the release workflow's `linux` job and added to the same release |
+| Uninstall window | Branded window that can keep the data | None (delete the AppImage, or `sudo apt remove`); `~/LeadsGhr` stays |
+| Extension builds | `scripts/package-extension.mjs` (Node, fflate for ZIPs) | Same script |
+| Google Chrome | Program Files and LocalAppData | `/usr/bin/google-chrome(-stable)`, `/opt/google/chrome/chrome`, then Chromium (`chromePath` in `apps/desktop/src/maps-scan.ts`) |
+| Python for Zillow profiles | LeadsGhr's own 3.14.10, or **Install Python** | The system `python3`; Preferences shows `sudo apt install python3` when it is missing |
+| Terminal for the Python script | `cmd start` (Windows Terminal) | The first of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `xterm` found; none found: hidden |
+| Closing the script's Chrome | `taskkill /T` | Its process group (`start_chrome` / `close_chrome` in the script) |
+| Install LeadsGhr Zillow | fflate unpacking (`apps/desktop/src/unzip.ts`) | Same |
+| License storage | Windows per-user encryption | The system keyring through Electron `safeStorage` |
+
+| Problem | Cause | Fix | Commit |
+| --- | --- | --- | --- |
+| The project could not be built or packaged on Linux | Extension packaging, ZIP unpacking, and the Python download used PowerShell, `Expand-Archive`/.NET, and Windows `tar.exe` | One Node packaging script and shared helpers using fflate for ZIPs; the Python download is skipped on Linux | feature/linux-support |
+| Data would go to an odd folder on Linux | Only Windows had a fixed LeadsGhr folder (others used Documents) | `~/LeadsGhr` on Linux, the same in the app and the build scripts | feature/linux-support |
+| Chrome was not found on Linux | Only Windows install folders were searched | Linux paths for Google Chrome and Chromium | feature/linux-support |
+| Zillow profile reading could not start or close Chrome on Linux | `cmd start`, the `py` launcher, and `taskkill` are Windows-only | Linux terminals, `python3`, and closing Chrome's process group | feature/linux-support |
+| Messages and extension pages showed `C:\LeadsGhr` on Linux | Paths were written into the text | Messages use the real folder; the extensions show `~/LeadsGhr/...` when Chrome runs on Linux | feature/linux-support |

@@ -1,4 +1,4 @@
-import { upgradeZillowProfileMode } from './zillow'
+import { clampZillowProfileWorkers, upgradeZillowProfileMode } from './zillow'
 import { desktopPreferencesSchema, type DesktopPreferences } from './index'
 
 /*
@@ -24,6 +24,8 @@ export const PREFERENCE_VALUE_UPGRADES: Readonly<
   // Removed profile options (2026-11-29): the app's worker tabs and "off" become the Python script, and "after the
   // location" becomes "after each page".
   zillowProfileMode: upgradeZillowProfileMode,
+  // Profile worker tabs used to allow 8 (2026-12-01). 5–8 are read as 4, the new highest.
+  zillowProfileWorkers: clampZillowProfileWorkers,
 }
 
 /**

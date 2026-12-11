@@ -46,7 +46,7 @@ export function PythonSettings() {
     void bridge()
       ?.pythonStatus?.()
       .then((next) => active && setStatus(next))
-      .catch(() => active && setStatus({ version: null, source: null, installing: false }))
+      .catch(() => active && setStatus({ version: null, source: null, installing: false, canInstall: false }))
     const off = bridge()?.onPythonInstallEvent?.((next) => {
       if (!active) return
       setEvent(next)
@@ -98,7 +98,10 @@ export function PythonSettings() {
           <h2>Python</h2>
           <p>
             The Python script that reads Zillow agent profiles (Read agent profiles → With the Python script) runs with
-            Python. LeadsGhr brings its own, so normally there is nothing to install.
+            Python.{' '}
+            {status && !status.canInstall
+              ? 'On Linux it uses the computer’s own Python 3, which most distributions include.'
+              : 'LeadsGhr brings its own, so normally there is nothing to install.'}
           </p>
         </div>
         <div className="la-profile-option-list">
@@ -111,12 +114,16 @@ export function PythonSettings() {
                   : version
                     ? status.source === 'bundled'
                       ? `Python ${version} comes with LeadsGhr.`
-                      : `Python ${version} is installed on this PC.`
-                    : 'Python is not installed. Reading agent profiles with the Python script needs it.'}
+                      : `Python ${version} is installed on this computer.`
+                    : status.canInstall
+                      ? 'Python is not installed. Reading agent profiles with the Python script needs it.'
+                      : 'Python 3 is not installed. Install it with your package manager, then reopen this page.'}
               </small>
             </span>
             {version ? (
               <span className="la-python-version">Python {version}</span>
+            ) : status && !status.canInstall ? (
+              <code className="la-python-command">sudo apt install python3</code>
             ) : status ? (
               <Button type="button" onClick={openInstaller}>
                 <Icon name="download" size={16} /> Install Python

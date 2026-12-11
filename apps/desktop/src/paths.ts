@@ -4,11 +4,12 @@ import { join } from 'node:path'
 /**
  * User-visible LeadsGhr folder: CSV exports, the Chrome extensions, exported settings, and LeadsGhr's
  * own data (database, preferences, profile) in `data`. On Windows this is `C:\LeadsGhr` (on the system
- * drive); elsewhere it falls back to `Documents/LeadsGhr`. Electron's caches stay in its user-data folder.
+ * drive); on Linux (and other systems) `~/LeadsGhr` in the home folder. The build scripts use the same folder
+ * (scripts/lib/leadsghr-files.mjs). Electron's caches stay in its user-data folder.
  */
 export function leadsGhrRoot(): string {
   if (process.platform === 'win32') return join(`${process.env.SystemDrive ?? 'C:'}\\`, 'LeadsGhr')
-  return join(app.getPath('documents'), 'LeadsGhr')
+  return join(app.getPath('home'), 'LeadsGhr')
 }
 
 export const leadsGhrExportsDirectory = (): string => join(leadsGhrRoot(), 'exports')

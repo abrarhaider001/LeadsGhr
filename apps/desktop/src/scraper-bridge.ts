@@ -129,7 +129,7 @@ export function registerScraperIpc(store: ReturnType<typeof createCrawlRunStore>
     owner(event)
     if (!existsSync(scraperFolder()))
       throw new Error(
-        'LeadsGhr Scraper is not installed yet. Build it with "pnpm build:scraper-extension", then in Chrome choose Load unpacked and select C:\\LeadsGhr\\extensions\\leadsghr-scraper.',
+        `LeadsGhr Scraper is not installed yet. Build it with "pnpm build:scraper-extension", then in Chrome choose Load unpacked and select ${scraperFolder()}.`,
       )
     const run = createCrawlRunSchema.parse(input)
     const created = store.create({ ...run, provider: 'google', kind: 'search' })
