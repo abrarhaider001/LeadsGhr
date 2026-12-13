@@ -58,6 +58,10 @@ function Ellipsis({ text }: { text?: string | null }) {
   )
 }
 
+/** A profile that was read and has no email. An unread profile is still waiting, so it is not counted. */
+const noEmailCount = (list: { profile: { email: string } | null }[]) =>
+  list.filter((row) => row.profile && !row.profile.email.trim()).length
+
 const errorText = (error: unknown) =>
   String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, '')
 
@@ -194,8 +198,8 @@ export function ZillowResultsView({
       <div className="la-result-table-toolbar">
         <span>
           {query.trim()
-            ? `${shown.length.toLocaleString()} of ${rows.length.toLocaleString()} agents match`
-            : `${rows.length.toLocaleString()} agents`}
+            ? `${shown.length.toLocaleString()} of ${rows.length.toLocaleString()} agents match · No email: ${noEmailCount(shown).toLocaleString()}`
+            : `${rows.length.toLocaleString()} agents · No email: ${noEmailCount(rows).toLocaleString()}`}
         </span>
         <label className="la-records-search la-result-search">
           <Icon name="search" size={16} />
@@ -294,7 +298,12 @@ export function ZillowResultsView({
           { field: 'role', header: 'Role', cell: (row) => <Ellipsis text={row.profile?.role} /> },
           { field: 'phone', header: 'Phone', cell: (row) => orDash(row.profile?.phone) },
           { field: 'officePhone', header: 'Office phone', cell: (row) => orDash(row.profile?.officePhone) },
-          { field: 'email', header: 'Email', cell: (row) => <Ellipsis text={row.profile?.email} /> },
+          {
+            field: 'email',
+            header: 'Email',
+            cell: (row) =>
+              row.profile && !row.profile.email.trim() ? 'No email' : <Ellipsis text={row.profile?.email} />,
+          },
           { field: 'address', header: 'Office address', cell: (row) => <Ellipsis text={row.profile?.address} /> },
           { field: 'totalSales', header: 'Total sales', cell: (row) => orDash(row.profile?.totalSales) },
           { field: 'averagePrice', header: 'Average price', cell: (row) => orDash(row.profile?.averagePrice) },

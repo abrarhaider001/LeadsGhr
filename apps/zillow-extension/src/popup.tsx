@@ -3,8 +3,8 @@ import './zillow.css'
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LicenseGate } from '@leadsghr/license/extension'
-import type { ZillowJob } from '@leadsghr/schemas'
-import { dataFolderState, type DataFolderState } from './data-folder'
+import { zillowReadFile, zillowReadStatsSchema, type ZillowJob, type ZillowReadStats } from '@leadsghr/schemas'
+import { dataFolderState, readDataFile, type DataFolderState } from './data-folder'
 import { icons, JobSelect } from './parts'
 import {
   elapsedClock,
@@ -33,12 +33,15 @@ function Popup() {
   const [live, setLive] = useState<StoredProgress | null>(null)
   const [progress, setProgress] = useState<StoredProgress | null>(null)
   const [done, setDone] = useState(0)
+  const [read, setRead] = useState<ZillowReadStats | null>(null)
   const [now, setNow] = useState(Date.now())
 
   async function show(jobId: string) {
     setSelected(jobId)
     setProgress(jobId ? await readJobProgress(jobId) : null)
     setDone(jobId ? (await finishedLocations(jobId)).size : 0)
+    const parsed = jobId ? zillowReadStatsSchema.safeParse(await readDataFile(zillowReadFile(jobId))) : null
+    setRead(parsed?.success ? parsed.data : null)
   }
 
   useEffect(() => {
@@ -54,6 +57,17 @@ function Popup() {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!selected) return
+    const timer = setInterval(() => {
+      void readDataFile(zillowReadFile(selected)).then((value) => {
+        const parsed = zillowReadStatsSchema.safeParse(value)
+        setRead(parsed.success ? parsed.data : null)
+      })
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [selected])
 
   useEffect(() => {
     const listener = (changes: Record<string, chrome.storage.StorageChange>) => {
@@ -76,6 +90,8 @@ function Popup() {
   const total = job?.locations.length ?? 0
   const finished = !!job && done >= total
   const counts = progress?.counts
+  const profilesRead = Math.max(counts?.profiles ?? 0, read?.profiles ?? 0)
+  const withoutEmail = read?.withoutEmail ?? 0
   const current = Math.min((active ? (progress?.current ?? done) : done) + 1, total)
   const canStart = folder === 'connected' && !!job && !finished && !running
 
@@ -146,14 +162,18 @@ function Popup() {
                 <div className="sc-bar">
                   <i style={{ width: `${total ? Math.round(((done + (active ? 0.5 : 0)) / total) * 100) : 0}%` }} />
                 </div>
-                <div className="sc-stats">
+                <div className="sc-stats sc-stats-wide">
                   <div>
                     <b>{counts?.agents ?? 0}</b>
                     <small>agents</small>
                   </div>
                   <div>
-                    <b>{counts?.profiles ?? 0}</b>
+                    <b>{profilesRead}</b>
                     <small>profiles read</small>
+                  </div>
+                  <div>
+                    <b>{withoutEmail}</b>
+                    <small>no email</small>
                   </div>
                   <div>
                     <b>{counts?.noAgents ?? 0}</b>

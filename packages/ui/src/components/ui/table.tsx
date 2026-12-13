@@ -155,6 +155,11 @@ function Table<Row>({
 
   React.useEffect(() => setPageFirst(first), [first])
   React.useEffect(() => setPageRows(rows), [rows])
+  React.useEffect(() => {
+    if (lazy) return
+    const last = Math.max(0, Math.ceil(data.length / pageRows) - 1) * pageRows
+    setPageFirst((current) => Math.min(current, last))
+  }, [data.length, pageRows, lazy])
 
   const isLoading = loading === null ? autoLoading : loading
   const total = lazy ? totalRecords : data.length

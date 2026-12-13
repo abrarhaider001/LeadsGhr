@@ -4398,9 +4398,10 @@ body {
   font-size: var(--ui-text-xs);
 }
 .la-table-paginator .la-result-pagination {
-  width: 100%;
+  width: auto;
+  margin-left: auto;
 }
-.la-table-paginator .la-choice-page-size .la-select-menu {
+.la-table-paginator .la-select-menu {
   top: auto;
   bottom: calc(100% + var(--ui-space-1));
 }
@@ -9021,7 +9022,17 @@ a {
 }
 .la-users .la-section-heading {
   align-items: center;
+  justify-content: flex-end;
   margin-top: 0;
+}
+.la-users-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex: none;
+}
+.la-users-heading-actions .la-select-trigger {
+  min-width: 168px;
 }
 .la-users-drawer .la-select,
 .la-users-drawer .la-select-trigger,

@@ -170,6 +170,25 @@ export function createZillowCoverageStore(db: Database.Database) {
     return Boolean(db.prepare('SELECT 1 FROM zillow_agents WHERE profile_url = ? AND profile_json IS NOT NULL').get(profileUrl))
   }
 
+  /**
+   * Profiles saved for a run, and how many of those have no email.
+   * An unread profile is neither: it is still waiting, not "no email".
+   */
+  function profileStats(runId: string): { profiles: number; withoutEmail: number } {
+    const row = db
+      .prepare(
+        `SELECT
+           SUM(CASE WHEN a.profile_json IS NOT NULL AND a.profile_json != '' THEN 1 ELSE 0 END) AS profiles,
+           SUM(CASE WHEN a.profile_json IS NOT NULL AND a.profile_json != ''
+             AND (json_extract(a.profile_json, '$.email') IS NULL OR trim(json_extract(a.profile_json, '$.email')) = '')
+             THEN 1 ELSE 0 END) AS withoutEmail
+         FROM zillow_agents a
+         WHERE EXISTS (SELECT 1 FROM zillow_agent_locations l WHERE l.agent_id = a.id AND l.run_id = ?)`,
+      )
+      .get(runId) as { profiles: number | null; withoutEmail: number | null }
+    return { profiles: row.profiles ?? 0, withoutEmail: row.withoutEmail ?? 0 }
+  }
+
   /** Different agents seen in a run. */
   function agentCount(runId: string): number {
     return (
@@ -227,7 +246,7 @@ export function createZillowCoverageStore(db: Database.Database) {
     }))
   }
 
-  return { start, summary, latest, mark, pending, saveCards, saveProfiles, pendingProfiles, hasProfile, agentCount, agents }
+  return { start, summary, latest, mark, pending, saveCards, saveProfiles, pendingProfiles, hasProfile, profileStats, agentCount, agents }
 }
 
 export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowCoverageStore>) {

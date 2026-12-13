@@ -383,6 +383,7 @@ code {
   font-weight: var(--ui-weight-semibold);
 }
 .sc-stats-wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: var(--ui-space-3);
 }
 .sc-table-wrap {
