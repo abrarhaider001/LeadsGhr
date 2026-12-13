@@ -170,7 +170,8 @@ function Settings() {
   const listed = read?.listings ?? counts.agents
   const agents = read?.agents ?? counts.agents
   const duplicates = read?.duplicates ?? Math.max(0, listed - agents)
-  const withEmail = read?.withEmail ?? 0
+  // An older desktop app writes only profiles and withoutEmail: the rest of the profiles read have an email.
+  const withEmail = read?.withEmail ?? Math.max(0, (read?.profiles ?? 0) - (read?.withoutEmail ?? 0))
   const withoutEmail = read?.withoutEmail ?? 0
   const queued = read?.queued ?? Math.max(0, agents - profilesRead)
   const total = job?.locations.length ?? 0

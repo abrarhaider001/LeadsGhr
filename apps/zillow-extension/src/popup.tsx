@@ -93,7 +93,8 @@ function Popup() {
   const profilesRead = Math.max(counts?.profiles ?? 0, read?.profiles ?? 0)
   const agents = read?.agents ?? counts?.agents ?? 0
   const duplicates = read?.duplicates ?? 0
-  const withEmail = read?.withEmail ?? 0
+  // An older desktop app writes only profiles and withoutEmail: the rest of the profiles read have an email.
+  const withEmail = read?.withEmail ?? Math.max(0, (read?.profiles ?? 0) - (read?.withoutEmail ?? 0))
   const withoutEmail = read?.withoutEmail ?? 0
   const queued = read?.queued ?? Math.max(0, agents - profilesRead)
   const current = Math.min((active ? (progress?.current ?? done) : done) + 1, total)
