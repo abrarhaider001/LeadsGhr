@@ -203,7 +203,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         if (!job) return
         const stats = store.profileStats(runId)
         await mkdir(join(dataFolder(), 'results', job.id), { recursive: true })
-        await writeJson(zillowReadFile(job.id), { version: 1, profiles: stats.profiles, withoutEmail: stats.withoutEmail })
+        await writeJson(zillowReadFile(job.id), { version: 1, ...stats })
       })
       .catch((failure: unknown) => {
         console.error('Could not publish Zillow profile counts', failure)

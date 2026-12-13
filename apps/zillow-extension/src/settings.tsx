@@ -167,7 +167,13 @@ function Settings() {
   const counts: Counts = progress?.counts?.perLocation ? progress.counts : noCounts
   const read = job ? reads[job.id] : undefined
   const profilesRead = Math.max(counts.profiles ?? 0, read?.profiles ?? 0)
+  const listed = read?.listings ?? counts.agents
+  const agents = read?.agents ?? counts.agents
+  const duplicates = read?.duplicates ?? Math.max(0, listed - agents)
+  // An older desktop app writes only profiles and withoutEmail: the rest of the profiles read have an email.
+  const withEmail = read?.withEmail ?? Math.max(0, (read?.profiles ?? 0) - (read?.withoutEmail ?? 0))
   const withoutEmail = read?.withoutEmail ?? 0
+  const queued = read?.queued ?? Math.max(0, agents - profilesRead)
   const total = job?.locations.length ?? 0
   const finished = !!job && done.size >= total
   const remaining = job?.locations.filter((location) => !done.has(location.index)) ?? []
@@ -359,18 +365,34 @@ function Settings() {
           <div className="sc-bar">
             <i style={{ width: `${total ? Math.round(((done.size + (running ? 0.5 : 0)) / total) * 100) : 0}%` }} />
           </div>
-          <div className="sc-stats sc-stats-wide">
+          <div className="sc-stats sc-stats-wide sc-zillow-stats">
             <div>
-              <b>{counts.agents}</b>
-              <small>agents</small>
+              <b>{agents}</b>
+              <small>unique agents</small>
+            </div>
+            <div>
+              <b>{listed}</b>
+              <small>listings found</small>
+            </div>
+            <div>
+              <b>{duplicates}</b>
+              <small>duplicate listings</small>
             </div>
             <div>
               <b>{profilesRead}</b>
               <small>profiles read</small>
             </div>
             <div>
+              <b>{queued}</b>
+              <small>profiles queued</small>
+            </div>
+            <div>
+              <b>{withEmail}</b>
+              <small>profiles with email</small>
+            </div>
+            <div>
               <b>{withoutEmail}</b>
-              <small>no email</small>
+              <small>profiles without email</small>
             </div>
             <div>
               <b>{counts.noAgents}</b>
