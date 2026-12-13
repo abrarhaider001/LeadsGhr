@@ -64,13 +64,23 @@ export function createZillowProfileWorkers({
   const queue: QueueItem[] = []
   const queued = new Set<string>()
   let active = 0
+  // The Python script receives the whole queue, while Chrome opens a small batch at a time.
+  // Keep handed-off work visible so Stop does not say “0 profiles stay queued” prematurely.
+  let inFlight = 0
   let read = 0
   let state: ZillowProfileWorkStatus['state'] = 'idle'
   let message = ''
   let workers = 0
   let starting: Promise<void> | null = null
 
-  const status = (): ZillowProfileWorkStatus => ({ state, queued: queue.length, active, read, workers, message })
+  const status = (): ZillowProfileWorkStatus => ({
+    state,
+    queued: queue.length + Math.max(0, inFlight - active),
+    active,
+    read,
+    workers,
+    message,
+  })
   const update = (next: Partial<{ state: ZillowProfileWorkStatus['state']; message: string }>) => {
     if (next.state) state = next.state
     if (next.message !== undefined) message = next.message
@@ -99,6 +109,8 @@ export function createZillowProfileWorkers({
     const launch = [`"${python.command}"`, ...python.args].join(' ')
     const items = queue.splice(0)
     for (const item of items) queued.delete(item.profileUrl)
+    inFlight = items.length
+    active = Math.min(workers, inFlight)
     const folder = join(app.getPath('temp'), 'leadsghr-zillow-python')
     await mkdir(folder, { recursive: true })
     const output = join(folder, 'results.jsonl')
@@ -174,6 +186,8 @@ export function createZillowProfileWorkers({
         handled.add(item.profileUrl)
         save(item.runId, parseZillowProfile(item.profileUrl, { text: row.text ?? '', links: row.links ?? [] }, item))
         read++
+        inFlight = Math.max(0, inFlight - 1)
+        active = Math.min(workers, inFlight)
         update({ message: `The Python script has read ${handled.size} of ${items.length} profiles (batches of ${workers})…` })
       }
       lines = all.length
@@ -185,6 +199,8 @@ export function createZillowProfileWorkers({
     const unread = items.filter((item) => !handled.has(item.profileUrl))
     queue.unshift(...unread)
     for (const item of unread) queued.add(item.profileUrl)
+    inFlight = 0
+    active = 0
     if (checkedOn || finished.reason === 'check')
       update({
         state: 'blocked',
@@ -238,7 +254,13 @@ export function createZillowProfileWorkers({
     },
     /** Stops the workers and closes their Chrome; the remaining profiles stay queued. */
     stop() {
-      if (state === 'running' || state === 'blocked') update({ state: 'stopped', message: `Stopped. ${queue.length} profiles stay queued.` })
+      if (state === 'running' || state === 'blocked') {
+        const remaining = queue.length + inFlight
+        update({
+          state: 'stopped',
+          message: `Stopping after the current batch. ${remaining} ${remaining === 1 ? 'profile stays' : 'profiles stay'} queued.`,
+        })
+      }
       // The Python script stops after its current batch.
       void stopPython?.()
     },

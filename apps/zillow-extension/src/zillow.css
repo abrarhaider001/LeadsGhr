@@ -383,7 +383,18 @@ code {
   font-weight: var(--ui-weight-semibold);
 }
 .sc-stats-wide {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: var(--ui-space-3);
+}
+
+.sc-zillow-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .sc-zillow-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .sc-table-wrap {
   overflow: auto;

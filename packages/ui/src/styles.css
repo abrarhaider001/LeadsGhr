@@ -4388,6 +4388,23 @@ body {
 .la-result-pagination .la-result-page-prev svg {
   transform: rotate(180deg);
 }
+.la-table-paginator {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  border-top: 1px solid var(--ui-color-border);
+  padding: var(--ui-space-2-5) var(--ui-space-3-5);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-xs);
+}
+.la-table-paginator .la-result-pagination {
+  width: auto;
+  margin-left: auto;
+}
+.la-table-paginator .la-select-menu {
+  top: auto;
+  bottom: calc(100% + var(--ui-space-1));
+}
 
 /* Saved crawl runs and CSV history. */
 .la-export-history {
@@ -9005,7 +9022,17 @@ a {
 }
 .la-users .la-section-heading {
   align-items: center;
+  justify-content: flex-end;
   margin-top: 0;
+}
+.la-users-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  flex: none;
+}
+.la-users-heading-actions .la-select-trigger {
+  min-width: 168px;
 }
 .la-users-drawer .la-select,
 .la-users-drawer .la-select-trigger,
@@ -9065,6 +9092,13 @@ a {
 .la-users-role.is-admin {
   background: color-mix(in srgb, var(--ui-color-primary) 16%, transparent);
   color: var(--ui-color-primary);
+}
+.la-users-action {
+  display: flex;
+  align-items: center;
+}
+.la-users-action-reserved {
+  visibility: hidden;
 }
 
 /* Email Templates: listing, right-side editor, and delete confirmation. */

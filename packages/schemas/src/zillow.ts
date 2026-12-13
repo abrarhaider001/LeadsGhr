@@ -272,12 +272,31 @@ export const zillowScrapeStartSchema = z.object({ runId: z.string().uuid() })
  *   jobs.json                      desktop  the saved jobs, newest first (each one a coverage run's locations)
  *   progress/<jobId>.json          extension  where the job is and why it stopped
  *   results/<jobId>/<index>.json   extension  one location: its outcome and the agent cards read, page by page
+ *   results/<jobId>/read.json      desktop    profiles the app has saved, and how many of those have no email
  */
 export const ZILLOW_EXT_FORMAT_VERSION = 1
 export const ZILLOW_JOBS_FILE = 'jobs.json'
 export const ZILLOW_MAX_JOBS = 50
 export const zillowProgressFile = (jobId: string) => `progress/${jobId}.json`
 export const zillowResultFile = (index: number) => `${String(index).padStart(6, '0')}.json`
+/** Written by the desktop app so the extension can show profiles it did not read itself (Python mode). */
+export const zillowReadFile = (jobId: string) => `results/${jobId}/read.json`
+export const zillowReadStatsSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  /** Every saved listing occurrence; the same agent may be listed in more than one location. */
+  listings: z.number().int().min(0).optional(),
+  /** Different Zillow profile links in this run. */
+  agents: z.number().int().min(0).optional(),
+  /** Listing occurrences beyond the first occurrence of each agent. */
+  duplicates: z.number().int().min(0).optional(),
+  profiles: z.number().int().min(0),
+  /** A profile was read and its public profile contains an email address. */
+  withEmail: z.number().int().min(0).optional(),
+  withoutEmail: z.number().int().min(0),
+  /** Agents whose public profile has not been read yet. They are not counted as having no email. */
+  queued: z.number().int().min(0).optional(),
+})
+export type ZillowReadStats = z.infer<typeof zillowReadStatsSchema>
 
 const zillowTimingSchema = z.object({
   pagePauseSec: z.number().min(ZILLOW_TIMING_LIMITS.pagePauseSec[0]).max(ZILLOW_TIMING_LIMITS.pagePauseSec[1]),

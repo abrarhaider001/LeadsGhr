@@ -85,7 +85,7 @@ test('Zillow results pages are classified', async () => {
 })
 
 test('Zillow extension jobs are read leniently and validated', async () => {
-  const { readZillowJobs, zillowExtResultSchema, ZILLOW_EXT_FORMAT_VERSION } = await import('../src/zillow')
+  const { readZillowJobs, zillowExtResultSchema, zillowReadFile, zillowReadStatsSchema, ZILLOW_EXT_FORMAT_VERSION } = await import('../src/zillow')
   const job = {
     version: ZILLOW_EXT_FORMAT_VERSION,
     id: '0b6f8a5e-3c1a-4a59-9a77-1f6b1c2d3e4f',
@@ -116,6 +116,23 @@ test('Zillow extension jobs are read leniently and validated', async () => {
     ],
   })
   assert.equal(result.success, true)
+  const read = zillowReadStatsSchema.safeParse({ version: ZILLOW_EXT_FORMAT_VERSION, profiles: 38, withoutEmail: 0 })
+  assert.equal(read.success, true)
+  assert.deepEqual(read.data, { version: ZILLOW_EXT_FORMAT_VERSION, profiles: 38, withoutEmail: 0 })
+  const detailedRead = zillowReadStatsSchema.parse({
+    version: ZILLOW_EXT_FORMAT_VERSION,
+    listings: 15,
+    agents: 12,
+    duplicates: 3,
+    profiles: 2,
+    withEmail: 1,
+    withoutEmail: 1,
+    queued: 10,
+  })
+  assert.equal(detailedRead.duplicates, 3)
+  assert.equal(detailedRead.withEmail, 1)
+  assert.equal(zillowReadFile(job.id), `results/${job.id}/read.json`)
+  assert.equal(zillowReadStatsSchema.safeParse({ version: 1, profiles: -1, withoutEmail: 0 }).success, false)
 })
 
 test('Zillow agent profiles are read from their summary block', async () => {

@@ -3,8 +3,8 @@ import './zillow.css'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LicenseGate } from '@leadsghr/license/extension'
-import type { ZillowJob } from '@leadsghr/schemas'
-import { connectDataFolder, dataFolderState, DATA_FOLDER_PATH, type DataFolderState } from './data-folder'
+import { zillowReadFile, zillowReadStatsSchema, type ZillowJob, type ZillowReadStats } from '@leadsghr/schemas'
+import { connectDataFolder, dataFolderState, DATA_FOLDER_PATH, readDataFile, type DataFolderState } from './data-folder'
 import { runJob, type Control } from './engine'
 import { icons } from './parts'
 import {
@@ -38,6 +38,7 @@ function Settings() {
   const [jobs, setJobs] = useState<ZillowJob[] | undefined>(undefined)
   const [selected, setSelected] = useState('')
   const [summaries, setSummaries] = useState<Record<string, JobSummary>>({})
+  const [reads, setReads] = useState<Record<string, ZillowReadStats>>({})
   const [running, setRunning] = useState(false)
   const [error, setError] = useState('')
   const [now, setNow] = useState(Date.now())
@@ -50,6 +51,16 @@ function Settings() {
     return { progress: await readJobProgress(jobId), done: await finishedLocations(jobId) }
   }
 
+  async function loadReads(list: ZillowJob[]) {
+    const entries = await Promise.all(
+      list.map(async (job) => {
+        const parsed = zillowReadStatsSchema.safeParse(await readDataFile(zillowReadFile(job.id)))
+        return [job.id, parsed.success ? parsed.data : null] as const
+      }),
+    )
+    setReads(Object.fromEntries(entries.filter((entry): entry is [string, ZillowReadStats] => entry[1] !== null)))
+  }
+
   async function load() {
     setFolder(await dataFolderState())
     const loaded = await readJobs()
@@ -57,6 +68,7 @@ function Settings() {
     setJobs(loaded)
     const entries = await Promise.all(loaded.map(async (job) => [job.id, await summarize(job.id)] as const))
     setSummaries(Object.fromEntries(entries))
+    await loadReads(loaded)
     if (!runningRef.current) pick(await selectedJobId(loaded))
     return loaded
   }
@@ -108,6 +120,10 @@ function Settings() {
     }
     chrome.storage.onChanged.addListener(listener)
     const timer = setInterval(() => setNow(Date.now()), 1000)
+    // The desktop app writes profiles read and the no-email count while Python reads profiles.
+    const readsTimer = setInterval(() => {
+      if (jobsRef.current.length) void loadReads(jobsRef.current)
+    }, 5000)
     // Refresh the list when the window is focused again (a job may have been sent from LeadsGhr meanwhile).
     const refresh = () => {
       if (!runningRef.current) void load()
@@ -117,6 +133,7 @@ function Settings() {
       chrome.storage.onChanged.removeListener(listener)
       window.removeEventListener('focus', refresh)
       clearInterval(timer)
+      clearInterval(readsTimer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -148,6 +165,15 @@ function Settings() {
   const progress = summary?.progress ?? null
   const done = summary?.done ?? new Set<number>()
   const counts: Counts = progress?.counts?.perLocation ? progress.counts : noCounts
+  const read = job ? reads[job.id] : undefined
+  const profilesRead = Math.max(counts.profiles ?? 0, read?.profiles ?? 0)
+  const listed = read?.listings ?? counts.agents
+  const agents = read?.agents ?? counts.agents
+  const duplicates = read?.duplicates ?? Math.max(0, listed - agents)
+  // An older desktop app writes only profiles and withoutEmail: the rest of the profiles read have an email.
+  const withEmail = read?.withEmail ?? Math.max(0, (read?.profiles ?? 0) - (read?.withoutEmail ?? 0))
+  const withoutEmail = read?.withoutEmail ?? 0
+  const queued = read?.queued ?? Math.max(0, agents - profilesRead)
   const total = job?.locations.length ?? 0
   const finished = !!job && done.size >= total
   const remaining = job?.locations.filter((location) => !done.has(location.index)) ?? []
@@ -339,14 +365,34 @@ function Settings() {
           <div className="sc-bar">
             <i style={{ width: `${total ? Math.round(((done.size + (running ? 0.5 : 0)) / total) * 100) : 0}%` }} />
           </div>
-          <div className="sc-stats sc-stats-wide">
+          <div className="sc-stats sc-stats-wide sc-zillow-stats">
             <div>
-              <b>{counts.agents}</b>
-              <small>agents</small>
+              <b>{agents}</b>
+              <small>unique agents</small>
             </div>
             <div>
-              <b>{counts.profiles ?? 0}</b>
+              <b>{listed}</b>
+              <small>listings found</small>
+            </div>
+            <div>
+              <b>{duplicates}</b>
+              <small>duplicate listings</small>
+            </div>
+            <div>
+              <b>{profilesRead}</b>
               <small>profiles read</small>
+            </div>
+            <div>
+              <b>{queued}</b>
+              <small>profiles queued</small>
+            </div>
+            <div>
+              <b>{withEmail}</b>
+              <small>profiles with email</small>
+            </div>
+            <div>
+              <b>{withoutEmail}</b>
+              <small>profiles without email</small>
             </div>
             <div>
               <b>{counts.noAgents}</b>

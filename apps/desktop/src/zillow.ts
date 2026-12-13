@@ -15,6 +15,7 @@ import {
   zillowExtResultSchema,
   zillowLocationLabel,
   zillowProgressFile,
+  zillowReadFile,
   zillowScrapeStartSchema,
   type DesktopPreferences,
   type ZillowExtProgress,
@@ -176,9 +177,10 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       }
     },
     isRead: (profileUrl) => store.hasProfile(profileUrl),
-    save: (_runId, profile) => {
+    save: (runId, profile) => {
       store.saveProfiles([profile])
       revision++
+      void publishReadStats(runId)
     },
     onStatus: () => broadcast(),
   })
@@ -188,12 +190,33 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   /** Result files already imported (path → updatedAt), so a file is imported again only when it changed. */
   const imported = new Map<string, string>()
 
+  /**
+   * Writes results/<jobId>/read.json from the agents already saved. The extension shows these numbers;
+   * Python mode never counts profiles in the extension itself.
+   * Writes are queued so two profile saves cannot leave a half-written file.
+   */
+  let publishing: Promise<void> = Promise.resolve()
+  function publishReadStats(runId: string) {
+    publishing = publishing
+      .then(async () => {
+        const job = (await savedJobs()).find((item) => item.runId === runId)
+        if (!job) return
+        const stats = store.profileStats(runId)
+        await mkdir(join(dataFolder(), 'results', job.id), { recursive: true })
+        await writeJson(zillowReadFile(job.id), { version: 1, ...stats })
+      })
+      .catch((failure: unknown) => {
+        console.error('Could not publish Zillow profile counts', failure)
+      })
+    return publishing
+  }
+
   /** Imports a job's results and returns its progress for the page. */
   async function sync(job: ZillowJob): Promise<ZillowScrapeProgress | null> {
     if (!store.summary(job.runId)) return null
     const keys = new Set(job.locations.map((location) => location.key))
     const folder = join(dataFolder(), 'results', job.id)
-    const files = existsSync(folder) ? (await readdir(folder)).filter((name) => name.endsWith('.json')).sort() : []
+    const files = existsSync(folder) ? (await readdir(folder)).filter((name) => /^\d+\.json$/.test(name)).sort() : []
     let withAgents = 0
     let noAgents = 0
     let cardsRead = 0
@@ -226,6 +249,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       imported.set(path, result.updatedAt)
       revision++
     }
+    await publishReadStats(job.runId)
     const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
     const after = store.summary(job.runId)!
     const current = ext.success ? job.locations.find((location) => location.index === ext.data.current) : undefined
@@ -408,3 +432,4 @@ After an update: select Reload on LeadsGhr Zillow in chrome://extensions.`,
     if (existsSync(dataFolder())) void syncLatest()
   }, BACKGROUND_SYNC_MS)
 }
+

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   maskLicenseKey,
   type LicenseRole,
@@ -58,6 +58,9 @@ const userStatus = (user: LicenseUserSummary) => {
   return 'Active'
 }
 
+type StatusFilter = 'all' | 'active' | 'expired' | 'revoked'
+type RoleFilter = 'all' | 'admin' | 'user'
+
 /** Settings → Users: listing on the page; Add user opens the shared right-side panel. */
 export function UsersPage({ createRef }: { createRef?: { current: (() => void) | null } }) {
   const [users, setUsers] = useState<LicenseUserSummary[]>([])
@@ -72,6 +75,18 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
   const [role, setRole] = useState<LicenseRole>('user')
   const [expiresAt, setExpiresAt] = useState(defaultExpiry)
   const [formError, setFormError] = useState('')
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
+  const visibleUsers = useMemo(
+    () =>
+      users.filter((user) => {
+        const statusMatches =
+          statusFilter === 'all' || userStatus(user).toLowerCase() === statusFilter
+        const roleMatches = roleFilter === 'all' || user.role === roleFilter
+        return statusMatches && roleMatches
+      }),
+    [users, statusFilter, roleFilter],
+  )
 
   async function refresh() {
     const api = usersBridge()
@@ -201,13 +216,32 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
   return (
     <section className="la-users" aria-label="Users">
       <div className="la-section-heading">
-        <div>
-          <h2>All users</h2>
-          <p>License keys for your team. Add a user from the button in the page header.</p>
+        <div className="la-users-heading-actions">
+          <CustomSelect
+            label="Status"
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(value as StatusFilter)}
+            options={[
+              { value: 'all', label: 'All statuses' },
+              { value: 'active', label: 'Active' },
+              { value: 'expired', label: 'Expired' },
+              { value: 'revoked', label: 'Revoked' },
+            ]}
+          />
+          <CustomSelect
+            label="Role"
+            value={roleFilter}
+            onChange={(value) => setRoleFilter(value as RoleFilter)}
+            options={[
+              { value: 'all', label: 'All roles' },
+              { value: 'user', label: 'Users' },
+              { value: 'admin', label: 'Admins' },
+            ]}
+          />
+          <Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading || busy}>
+            {loading ? 'Loading…' : 'Refresh'}
+          </Button>
         </div>
-        <Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading || busy}>
-          {loading ? 'Loading…' : 'Refresh'}
-        </Button>
       </div>
       {message ? (
         <p className="la-users-message" role="status">
@@ -220,10 +254,15 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
         </p>
       ) : null}
       <Table
-        data={users}
+        data={visibleUsers}
         loading={loading && users.length === 0}
-        paginator={users.length > 10}
-        empty={<p className="la-users-empty">No users yet. Use Add user to create the first one.</p>}
+        empty={
+          <p className="la-users-empty">
+            {users.length === 0
+              ? 'No users yet. Use Add user to create the first one.'
+              : 'No users match these filters.'}
+          </p>
+        }
         tableClassName="la-users-table"
         rowKey={(user) => user.id}
         columns={[
@@ -252,18 +291,24 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
           {
             field: 'actions',
             header: '',
-            cell: (user) =>
-              user.revokedAt ? null : (
+            cell: (user) => (
+              <div className="la-users-action">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => void revokeUser(user)}
+                  className={user.revokedAt ? 'la-users-action-reserved' : undefined}
+                  disabled={busy || Boolean(user.revokedAt)}
+                  tabIndex={user.revokedAt ? -1 : 0}
+                  aria-hidden={user.revokedAt ? true : undefined}
+                  onClick={() => {
+                    if (!user.revokedAt) void revokeUser(user)
+                  }}
                 >
                   Revoke
                 </Button>
-              ),
+              </div>
+            ),
           },
         ]}
       />
