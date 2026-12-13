@@ -91,7 +91,11 @@ function Popup() {
   const finished = !!job && done >= total
   const counts = progress?.counts
   const profilesRead = Math.max(counts?.profiles ?? 0, read?.profiles ?? 0)
+  const agents = read?.agents ?? counts?.agents ?? 0
+  const duplicates = read?.duplicates ?? 0
+  const withEmail = read?.withEmail ?? 0
   const withoutEmail = read?.withoutEmail ?? 0
+  const queued = read?.queued ?? Math.max(0, agents - profilesRead)
   const current = Math.min((active ? (progress?.current ?? done) : done) + 1, total)
   const canStart = folder === 'connected' && !!job && !finished && !running
 
@@ -162,18 +166,30 @@ function Popup() {
                 <div className="sc-bar">
                   <i style={{ width: `${total ? Math.round(((done + (active ? 0.5 : 0)) / total) * 100) : 0}%` }} />
                 </div>
-                <div className="sc-stats sc-stats-wide">
+                <div className="sc-stats sc-stats-wide sc-zillow-stats">
                   <div>
-                    <b>{counts?.agents ?? 0}</b>
-                    <small>agents</small>
+                    <b>{agents}</b>
+                    <small>unique agents</small>
+                  </div>
+                  <div>
+                    <b>{duplicates}</b>
+                    <small>duplicates</small>
                   </div>
                   <div>
                     <b>{profilesRead}</b>
                     <small>profiles read</small>
                   </div>
                   <div>
+                    <b>{queued}</b>
+                    <small>queued</small>
+                  </div>
+                  <div>
+                    <b>{withEmail}</b>
+                    <small>with email</small>
+                  </div>
+                  <div>
                     <b>{withoutEmail}</b>
-                    <small>no email</small>
+                    <small>without email</small>
                   </div>
                   <div>
                     <b>{counts?.noAgents ?? 0}</b>

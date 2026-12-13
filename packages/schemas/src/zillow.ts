@@ -283,8 +283,18 @@ export const zillowResultFile = (index: number) => `${String(index).padStart(6, 
 export const zillowReadFile = (jobId: string) => `results/${jobId}/read.json`
 export const zillowReadStatsSchema = z.object({
   version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  /** Every saved listing occurrence; the same agent may be listed in more than one location. */
+  listings: z.number().int().min(0).optional(),
+  /** Different Zillow profile links in this run. */
+  agents: z.number().int().min(0).optional(),
+  /** Listing occurrences beyond the first occurrence of each agent. */
+  duplicates: z.number().int().min(0).optional(),
   profiles: z.number().int().min(0),
+  /** A profile was read and its public profile contains an email address. */
+  withEmail: z.number().int().min(0).optional(),
   withoutEmail: z.number().int().min(0),
+  /** Agents whose public profile has not been read yet. They are not counted as having no email. */
+  queued: z.number().int().min(0).optional(),
 })
 export type ZillowReadStats = z.infer<typeof zillowReadStatsSchema>
 

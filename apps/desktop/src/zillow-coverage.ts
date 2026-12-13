@@ -171,22 +171,55 @@ export function createZillowCoverageStore(db: Database.Database) {
   }
 
   /**
-   * Profiles saved for a run, and how many of those have no email.
-   * An unread profile is neither: it is still waiting, not "no email".
+   * The one source of truth for the extension's summary cards. A listing can occur in several
+   * locations, while an agent is counted once by their Zillow profile URL. An unread profile is
+   * queued -- never labelled as an agent without an email.
    */
-  function profileStats(runId: string): { profiles: number; withoutEmail: number } {
+  function profileStats(runId: string): {
+    listings: number
+    agents: number
+    duplicates: number
+    profiles: number
+    withEmail: number
+    withoutEmail: number
+    queued: number
+  } {
     const row = db
       .prepare(
+        // Listings count every (agent, location) row of the run; every profile number counts each agent once, so
+        // an agent listed in several locations is not counted several times as read, with email, or without.
         `SELECT
+           (SELECT COUNT(*) FROM zillow_agent_locations WHERE run_id = ?) AS listings,
+           COUNT(*) AS agents,
            SUM(CASE WHEN a.profile_json IS NOT NULL AND a.profile_json != '' THEN 1 ELSE 0 END) AS profiles,
            SUM(CASE WHEN a.profile_json IS NOT NULL AND a.profile_json != ''
-             AND (json_extract(a.profile_json, '$.email') IS NULL OR trim(json_extract(a.profile_json, '$.email')) = '')
+             AND trim(COALESCE(json_extract(a.profile_json, '$.email'), '')) != ''
+             THEN 1 ELSE 0 END) AS with_email,
+           SUM(CASE WHEN a.profile_json IS NOT NULL AND a.profile_json != ''
+             AND trim(COALESCE(json_extract(a.profile_json, '$.email'), '')) = ''
              THEN 1 ELSE 0 END) AS withoutEmail
          FROM zillow_agents a
-         WHERE EXISTS (SELECT 1 FROM zillow_agent_locations l WHERE l.agent_id = a.id AND l.run_id = ?)`,
+         WHERE a.id IN (SELECT agent_id FROM zillow_agent_locations WHERE run_id = ?)`,
       )
-      .get(runId) as { profiles: number | null; withoutEmail: number | null }
-    return { profiles: row.profiles ?? 0, withoutEmail: row.withoutEmail ?? 0 }
+      .get(runId, runId) as {
+      listings: number
+      agents: number
+      profiles: number | null
+      with_email: number | null
+      withoutEmail: number | null
+    }
+    const listings = row.listings ?? 0
+    const agents = row.agents ?? 0
+    const profiles = row.profiles ?? 0
+    return {
+      listings,
+      agents,
+      duplicates: Math.max(0, listings - agents),
+      profiles,
+      withEmail: row.with_email ?? 0,
+      withoutEmail: row.withoutEmail ?? 0,
+      queued: Math.max(0, agents - profiles),
+    }
   }
 
   /** Different agents seen in a run. */
