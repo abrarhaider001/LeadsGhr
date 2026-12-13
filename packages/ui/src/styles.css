@@ -9066,6 +9066,13 @@ a {
   background: color-mix(in srgb, var(--ui-color-primary) 16%, transparent);
   color: var(--ui-color-primary);
 }
+.la-users-action {
+  display: flex;
+  align-items: center;
+}
+.la-users-action-reserved {
+  visibility: hidden;
+}
 
 /* Email Templates: listing, right-side editor, and delete confirmation. */
 .la-templates {

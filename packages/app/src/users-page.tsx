@@ -222,7 +222,6 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
       <Table
         data={users}
         loading={loading && users.length === 0}
-        paginator={users.length > 10}
         empty={<p className="la-users-empty">No users yet. Use Add user to create the first one.</p>}
         tableClassName="la-users-table"
         rowKey={(user) => user.id}
@@ -252,18 +251,24 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
           {
             field: 'actions',
             header: '',
-            cell: (user) =>
-              user.revokedAt ? null : (
+            cell: (user) => (
+              <div className="la-users-action">
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => void revokeUser(user)}
+                  className={user.revokedAt ? 'la-users-action-reserved' : undefined}
+                  disabled={busy || Boolean(user.revokedAt)}
+                  tabIndex={user.revokedAt ? -1 : 0}
+                  aria-hidden={user.revokedAt ? true : undefined}
+                  onClick={() => {
+                    if (!user.revokedAt) void revokeUser(user)
+                  }}
                 >
                   Revoke
                 </Button>
-              ),
+              </div>
+            ),
           },
         ]}
       />
