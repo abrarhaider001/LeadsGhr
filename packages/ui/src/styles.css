@@ -4388,6 +4388,22 @@ body {
 .la-result-pagination .la-result-page-prev svg {
   transform: rotate(180deg);
 }
+.la-table-paginator {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  border-top: 1px solid var(--ui-color-border);
+  padding: var(--ui-space-2-5) var(--ui-space-3-5);
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-xs);
+}
+.la-table-paginator .la-result-pagination {
+  width: 100%;
+}
+.la-table-paginator .la-choice-page-size .la-select-menu {
+  top: auto;
+  bottom: calc(100% + var(--ui-space-1));
+}
 
 /* Saved crawl runs and CSV history. */
 .la-export-history {

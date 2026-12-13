@@ -1,9 +1,82 @@
 import * as React from 'react'
 import { cn } from '../../lib/utils'
-import { Button } from './button'
+import { Icon } from '../../primitives'
 import { EmptyState } from './empty-state'
 
 const PAGE_SIZES = [10, 20, 50, 100] as const
+
+/** Same page list as Crawl Results and the location footer: neighbours, plus the first and last page. */
+function pageChoices(page: number, total: number): (number | 'ellipsis')[] {
+  if (total <= 9) return Array.from({ length: total }, (_, index) => index + 1)
+  const pages = new Set([
+    1,
+    total,
+    ...Array.from({ length: 5 }, (_, index) => Math.min(total - 1, Math.max(2, page - 2 + index))),
+  ])
+  const ordered = [...pages].sort((a, b) => a - b)
+  return ordered.flatMap((value, index) =>
+    index && value - ordered[index - 1] > 1 ? ['ellipsis' as const, value] : [value],
+  )
+}
+
+function PageSizeSelect({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (size: number) => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  const root = React.useRef<HTMLDivElement>(null)
+
+  React.useEffect(() => {
+    if (!open) return
+    const close = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
+
+  return (
+    <div className="la-choice-page-size">
+      <div className="la-select" ref={root}>
+        <button
+          type="button"
+          className="la-select-trigger"
+          aria-label="Results per page"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setOpen(false)
+          }}
+        >
+          <span>{value} / page</span>
+          <Icon name="chevron" size={14} />
+        </button>
+        {open && (
+          <div className="la-select-menu" role="listbox" aria-label="Results per page">
+            {PAGE_SIZES.map((size) => (
+              <button
+                key={size}
+                type="button"
+                role="option"
+                aria-selected={value === size}
+                onClick={() => {
+                  onChange(size)
+                  setOpen(false)
+                }}
+              >
+                {size} / page
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export type TableColumn<Row> = {
   field: string
@@ -88,6 +161,8 @@ function Table<Row>({
   const shown = paginator && !lazy ? data.slice(pageFirst, pageFirst + pageRows) : data
   const from = total === 0 ? 0 : pageFirst + 1
   const to = Math.min(pageFirst + pageRows, total)
+  const pageCount = Math.max(1, Math.ceil(total / pageRows) || 1)
+  const currentPage = Math.floor(pageFirst / pageRows) + 1
 
   function emitPage(nextFirst: number, nextRows: number) {
     const lastPageStart = Math.max(0, Math.ceil(total / nextRows) - 1) * nextRows
@@ -191,42 +266,47 @@ function Table<Row>({
         </div>
       )}
       {paginator && !isLoading && (
-        <div className="flex flex-wrap items-center justify-between gap-(--ui-space-3) border-t border-border bg-transparent px-(--ui-space-4) py-(--ui-space-3)">
-          <p className="m-0 text-(length:--ui-text-sm) text-muted-foreground">
-            {total === 0 ? '0 records' : `${from}–${to} of ${total}`}
-          </p>
-          <div className="flex flex-wrap items-center gap-(--ui-space-2)">
-            {PAGE_SIZES.map((size) => (
-              <Button
-                key={size}
-                type="button"
-                variant={pageRows === size ? 'secondary' : 'ghost'}
-                size="sm"
-                aria-pressed={pageRows === size}
-                onClick={() => emitPage(0, size)}
-              >
-                {size}
-              </Button>
-            ))}
-            <Button
+        <div className="la-table-paginator">
+          <nav className="la-result-pagination" aria-label="Pages">
+            <span>{total === 0 ? '0 results' : `${from}-${to} of ${total.toLocaleString()}`}</span>
+            <button
               type="button"
-              variant="outline"
-              size="sm"
+              className="la-result-page-prev"
+              aria-label="Previous page"
+              title="Previous page"
               disabled={pageFirst === 0}
               onClick={() => emitPage(pageFirst - pageRows, pageRows)}
             >
-              Previous
-            </Button>
-            <Button
+              <Icon name="chevron" size={14} />
+            </button>
+            {pageChoices(currentPage, pageCount).map((item, index) =>
+              item === 'ellipsis' ? (
+                <span key={`gap-${index}`} aria-hidden="true">
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  aria-label={`Page ${item}`}
+                  aria-current={item === currentPage ? 'page' : undefined}
+                  onClick={() => emitPage((item - 1) * pageRows, pageRows)}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+            <button
               type="button"
-              variant="outline"
-              size="sm"
+              aria-label="Next page"
+              title="Next page"
               disabled={pageFirst + pageRows >= total}
               onClick={() => emitPage(pageFirst + pageRows, pageRows)}
             >
-              Next
-            </Button>
-          </div>
+              <Icon name="chevron" size={14} />
+            </button>
+            <PageSizeSelect value={pageRows} onChange={(size) => emitPage(0, size)} />
+          </nav>
         </div>
       )}
     </div>
