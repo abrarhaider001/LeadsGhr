@@ -1,5 +1,15 @@
 import type { AccessPageId, DesktopPreferences } from '@leadsghr/schemas'
 
+/** Every plan includes the same products and roles. The seat count is what changes. */
+export const PLAN_INCLUDED = [
+  'Desktop app',
+  'LeadsGhr Mailer',
+  'LeadsGhr Tracker',
+  'LeadsGhr Scraper',
+  'LeadsGhr Zillow',
+  'Owner, Admin, Organization, and User',
+] as const
+
 /** Plans on Settings → Pricing. Seat counts are how many users an organization may add. */
 export const PLANS = [
   {
@@ -7,28 +17,28 @@ export const PLANS = [
     name: 'Basic',
     seats: 3,
     summary: 'A small team starting out.',
-    points: ['Desktop app and the extensions', 'Up to 3 users', 'Owner, admin, organization, and user roles'],
+    points: ['Up to 3 users', ...PLAN_INCLUDED],
   },
   {
     id: 'expert',
     name: 'Expert',
     seats: 10,
     summary: 'A working team.',
-    points: ['Everything in Basic', 'Up to 10 users'],
+    points: ['Up to 10 users', ...PLAN_INCLUDED],
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
     seats: 50,
     summary: 'Several teams in one organization.',
-    points: ['Everything in Expert', 'Up to 50 users'],
+    points: ['Up to 50 users', ...PLAN_INCLUDED],
   },
   {
     id: 'custom',
     name: 'Custom',
     seats: null,
     summary: 'A seat limit set for this organization.',
-    points: ['Everything in Enterprise', 'Seat limit chosen by the owner'],
+    points: ['Seat limit chosen by the owner', ...PLAN_INCLUDED],
   },
 ] as const
 

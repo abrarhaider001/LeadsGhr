@@ -108,6 +108,15 @@ export function RolesPage({
     })
   }
 
+  function setRow(page: AccessPageId, value: boolean) {
+    setDraft((current) => {
+      if (!current) return current
+      const flags: AccessFlags = { read: value, add: value, update: value, delete: value }
+      if (current.systemKey === 'owner' && page === 'Roles') flags.read = true
+      return { ...current, permissions: { ...current.permissions, [page]: flags } }
+    })
+  }
+
   async function save() {
     if (!draft || busy) return
     const name = draft.name.trim()
@@ -157,6 +166,8 @@ export function RolesPage({
 
   const columnOn = (action: AccessAction) =>
     draft != null && ACCESS_PAGES.every((page) => draft.permissions[page.id][action])
+  const rowOn = (flags: AccessFlags) => flags.read && flags.add && flags.update && flags.delete
+  const rowSome = (flags: AccessFlags) => flags.read || flags.add || flags.update || flags.delete
 
   return (
     <div className="la-roles">
@@ -283,7 +294,20 @@ export function RolesPage({
                           </tr>
                         ) : null}
                         <tr>
-                          <td>{page.id === 'Roles' ? 'Roles and permissions' : page.id}</td>
+                          <td>
+                            <label className="la-roles-page">
+                              <input
+                                type="checkbox"
+                                aria-label={`${page.id} all`}
+                                checked={rowOn(flags)}
+                                ref={(element) => {
+                                  if (element) element.indeterminate = rowSome(flags) && !rowOn(flags)
+                                }}
+                                onChange={(event) => setRow(page.id, event.target.checked)}
+                              />
+                              <span>{page.id === 'Roles' ? 'Roles and permissions' : page.id}</span>
+                            </label>
+                          </td>
                           {(['read', 'add', 'update', 'delete'] as const).map((action) => (
                             <td key={action} className="la-roles-flag">
                               <input
