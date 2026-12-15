@@ -57,7 +57,7 @@ const formatExpiry = (value: string) =>
 
 function licenseMailBodies(input: LicenseMailInput): { subject: string; text: string; html: string } {
   const expires = formatExpiry(input.expiresAt)
-  const role = input.role === 'admin' ? 'Admin' : 'User'
+  const role = input.role === 'admin' ? 'Admin' : input.role === 'user' ? 'User' : input.role
   const subject = 'Your LeadsGhr license key'
   const text = [
     `Hi ${input.name},`,

@@ -9016,9 +9016,78 @@ a {
 }
 
 /* Settings → Users (admin licenses only): listing on the page, Add user in the shared right panel. */
-.la-users {
+.la-users,
+.la-pricing,
+.la-roles {
   display: grid;
   gap: var(--ui-space-4);
+}
+.la-roles-drawer {
+  width: min(760px, 100vw);
+}
+.la-roles-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.la-roles-table th:nth-child(2),
+.la-roles-table td:nth-child(2),
+.la-roles-table th:nth-child(n + 3):nth-child(-n + 6),
+.la-roles-table td:nth-child(n + 3):nth-child(-n + 6) {
+  width: 7.5rem;
+}
+.la-roles-table th.la-roles-actions,
+.la-roles-table td.la-roles-actions {
+  width: 11.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.la-roles-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.la-roles-permissions {
+  overflow: auto;
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+.la-roles-permissions table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.la-roles-permissions th,
+.la-roles-permissions td {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: var(--ui-border);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+}
+.la-roles-permissions th.la-roles-flag,
+.la-roles-permissions td.la-roles-flag {
+  width: 5.5rem;
+  text-align: center;
+}
+.la-roles-permissions th label {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-1);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-roles-permissions input {
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  accent-color: var(--ui-color-primary);
+}
+.la-roles-group th {
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .la-users .la-section-heading {
   align-items: center;
@@ -9069,10 +9138,85 @@ a {
   background: var(--ui-color-surface-hover);
 }
 .la-users-message,
-.la-users-empty {
+.la-pricing-lead,
+.la-pricing-note {
   margin: 0;
   color: var(--ui-color-text-secondary);
   font-size: var(--ui-text-md);
+}
+.la-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+}
+.la-pricing-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  padding: var(--ui-space-4);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+}
+.la-pricing-card.is-current {
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary-soft);
+}
+.la-pricing-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.la-pricing-card h3 {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-current {
+  color: var(--ui-color-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-seats {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-4xl);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-seats small {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-regular);
+}
+.la-pricing-card p {
+  margin: 0;
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+}
+.la-pricing-card ul {
+  margin: 0;
+  padding-left: var(--ui-space-4);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+}
+.la-pricing-card .la-button {
+  margin-top: auto;
+}
+.la-pricing-seats-field {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+@media (max-width: 1100px) {
+  .la-pricing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .la-pricing-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .la-users-error {
   margin: 0;

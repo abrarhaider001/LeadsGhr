@@ -88,10 +88,26 @@ export type LicenseResponse = {
   /** Present only after an admin creates a user; the full key is shown once. */
   licenseKey?: string
   users?: LicenseUserSummary[]
+  roles?: LicenseAccessRole[]
+  accessRoleId?: string
   error?: string
 }
+export type LicenseAccessPermission = {
+  page: string
+  read: boolean
+  add: boolean
+  update: boolean
+  delete: boolean
+}
+export type LicenseAccessRole = {
+  id: string
+  name: string
+  systemKey: 'owner' | 'admin' | 'organization' | 'user' | null
+  createdAt: string
+  permissions: LicenseAccessPermission[]
+}
 export type LicenseRequest = {
-  action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user'
+  action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user' | 'list_roles' | 'save_role' | 'delete_role'
   key: string
   product: LicenseProduct
   installationId: string
@@ -101,6 +117,11 @@ export type LicenseRequest = {
   expiresAt?: string
   /** Target license id when an admin revokes another user. */
   userId?: string
+  /** Access role being saved or deleted. */
+  roleId?: string
+  /** Access role assigned to a new license user. */
+  accessRoleId?: string
+  permissions?: LicenseAccessPermission[]
 }
 
 /** One row on Settings → Users (never includes the full key). */
@@ -114,6 +135,9 @@ export type LicenseUserSummary = {
   createdAt: string
   keyEnd: string
   products: ProductSlots
+  /** Role chosen on Settings → Users. Stored in Supabase with the role catalog. */
+  accessRoleId?: string
+  accessRoleName?: string
 }
 
 /** What a product keeps locally (encrypted). The full key never leaves this record. */
@@ -145,6 +169,8 @@ export type LicenseView =
       offline: boolean
       /** Local mode (LEADSGHR_MODE=local): no key is needed or checked. */
       local?: boolean
+      /** Access role stored for this license in Supabase. */
+      accessRoleId?: string
     }
   | {
       state: 'locked'
@@ -271,7 +297,7 @@ export async function createLicenseUser(
   key: string,
   product: LicenseProduct,
   installationId: string,
-  input: { name: string; email: string; role: LicenseRole; expiresAt: string },
+  input: { name: string; email: string; role: LicenseRole; expiresAt: string; accessRoleId?: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<
   | { ok: true; licenseKey: string; user: LicenseUserSummary }
@@ -295,6 +321,7 @@ export async function createLicenseUser(
         email,
         role: input.role,
         expiresAt: input.expiresAt,
+        ...(input.accessRoleId ? { accessRoleId: input.accessRoleId } : {}),
       },
       fetchImpl,
     )
@@ -335,6 +362,74 @@ export async function revokeLicenseUser(
       ok: false,
       message: 'The license service did not answer. Check your internet connection and try again.',
     }
+  }
+}
+
+function rolesFrom(response: LicenseResponse, fallback: string) {
+  if (response.error && !Array.isArray(response.roles)) return { ok: false as const, message: response.error }
+  if (response.status !== 'active' || !Array.isArray(response.roles))
+    return { ok: false as const, message: response.error || fallback }
+  return { ok: true as const, roles: response.roles }
+}
+
+/** Admin-only: the role catalog stored in Supabase. */
+export async function listAccessRolesRemote(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; roles: LicenseAccessRole[] } | { ok: false; message: string }> {
+  try {
+    const response = await callLicenseService({ action: 'list_roles', key, product, installationId }, fetchImpl)
+    return rolesFrom(response, 'Could not load roles.')
+  } catch {
+    return { ok: false, message: 'The license service did not answer. Check your internet connection and try again.' }
+  }
+}
+
+/** Admin-only: create or update a role and its page permissions in Supabase. */
+export async function saveAccessRoleRemote(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  input: { roleId?: string; name: string; permissions: LicenseAccessPermission[] },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; roles: LicenseAccessRole[] } | { ok: false; message: string }> {
+  try {
+    const response = await callLicenseService(
+      {
+        action: 'save_role',
+        key,
+        product,
+        installationId,
+        name: input.name,
+        permissions: input.permissions,
+        ...(input.roleId ? { roleId: input.roleId } : {}),
+      },
+      fetchImpl,
+    )
+    return rolesFrom(response, 'Could not save the role.')
+  } catch {
+    return { ok: false, message: 'The license service did not answer. Check your internet connection and try again.' }
+  }
+}
+
+/** Admin-only: delete a custom role from Supabase. Built-in roles are refused by the service. */
+export async function deleteAccessRoleRemote(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  roleId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; roles: LicenseAccessRole[] } | { ok: false; message: string }> {
+  try {
+    const response = await callLicenseService(
+      { action: 'delete_role', key, product, installationId, roleId },
+      fetchImpl,
+    )
+    return rolesFrom(response, 'Could not delete the role.')
+  } catch {
+    return { ok: false, message: 'The license service did not answer. Check your internet connection and try again.' }
   }
 }
 
@@ -385,6 +480,7 @@ export function applyLicenseResponse(
         activatedAt: stored.activatedAt,
         lastCheckedAt: stored.lastCheckedAt,
         offline: false,
+        ...(typeof response.accessRoleId === 'string' ? { accessRoleId: response.accessRoleId } : {}),
       },
     }
   }

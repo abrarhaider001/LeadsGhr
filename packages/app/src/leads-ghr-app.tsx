@@ -56,7 +56,17 @@ import { EmailTemplatesPage } from './email-templates-page'
 import { UpdateBanner, useAppVersion, useUpdateState } from './updates'
 import { LicenseScreen, LicenseSettingsPage, loadLicense } from './license-page'
 import { UsersPage } from './users-page'
+import { PricingPage } from './pricing-page'
+import { RolesPage } from './roles-page'
+import { accessPage, planSeatLimit, WORKSPACE_ROLE_LABEL, workspaceRole } from './plans'
 import type { LicenseView } from '@leadsghr/license'
+import {
+  ACCESS_PAGE_IDS,
+  defaultAccess,
+  type AccessAction,
+  type AccessPageId,
+  type AccessRole,
+} from '@leadsghr/schemas'
 
 /** Sidebar tabs. Each icon is a NavIcon in the duotone line style (packages/ui/src/nav-icons.tsx; AGENTS.md, "Sidebar icons"). */
 /** `brand: 'zillow'` draws the Zillow Scraper house mark (a third-party brand colour) instead of a NavIcon. */
@@ -82,6 +92,7 @@ const navigation: { label: string; icon: NavIconName; text?: string; brand?: 'zi
 const pageTitles: Record<string, string> = {
   'Email Sending': 'LeadsGhr Mailer',
   'Email Tracking': 'LeadsGhr Tracker',
+  Roles: 'Roles and permissions',
 }
 const descriptions: Record<string, string> = {
   Dashboard: 'Real businesses. Public data. More opportunities.',
@@ -111,6 +122,8 @@ const descriptions: Record<string, string> = {
   Preferences: 'Configure crawler and search behavior.',
   License: 'Your LeadsGhr license on this computer.',
   Users: 'Create and manage license keys for your team.',
+  Pricing: 'Choose Basic, Expert, Enterprise, or Custom for this organization.',
+  Roles: 'Owner, Admin, Organization, and User, and any role you add.',
 }
 type LocalLead = { name: string; emails: string[]; phones: string[]; sourceUrl: string }
 type LocalRun = {
@@ -127,6 +140,7 @@ type DesktopBridge = {
   loadPreferences(): Promise<DesktopPreferences>
   savePreferences(input: DesktopPreferences): Promise<DesktopPreferences>
   onDisplaySizeChanged?(callback: (size: number) => void): () => void
+  listAccessRoles?(): Promise<AccessRole[]>
 }
 const bridge = () => (window as Window & { leadsGhrDesktop?: DesktopBridge }).leadsGhrDesktop
 
@@ -134,6 +148,10 @@ export function LeadsGhrApp() {
   const [page, setPage] = useState('Dashboard')
   const openPipelineCreateRef = useRef<(() => void) | null>(null)
   const openUsersCreateRef = useRef<(() => void) | null>(null)
+  const openRolesCreateRef = useRef<(() => void) | null>(null)
+  const [activeUsers, setActiveUsers] = useState(0)
+  const [accessRoles, setAccessRoles] = useState<AccessRole[] | null>(null)
+  const [accessError, setAccessError] = useState('')
   const openAddNicheRef = useRef<(() => void) | null>(null)
   const openLibraryAddRef = useRef<(() => void) | null>(null)
   const searchBackRef = useRef<(() => void) | null>(null)
@@ -212,6 +230,27 @@ export function LeadsGhrApp() {
     void loadLicense().then((view) => {
       if (active) setLicense(view)
     })
+    return () => {
+      active = false
+    }
+  }, [])
+  useEffect(() => {
+    let active = true
+    const load = bridge()?.listAccessRoles
+    if (typeof load !== 'function') {
+      setAccessError('Restart LeadsGhr to manage roles.')
+      setAccessRoles([])
+      return
+    }
+    void load()
+      .then((roles) => {
+        if (active) setAccessRoles(roles)
+      })
+      .catch((failure) => {
+        if (!active) return
+        setAccessError(String(failure).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
+        setAccessRoles([])
+      })
     return () => {
       active = false
     }
@@ -353,8 +392,32 @@ export function LeadsGhrApp() {
     else setPreferencesMessage('Restart the desktop app to save preferences.')
   }
 
+  function signedInAccessRole() {
+    if (license?.state !== 'active' || !license.accessRoleId) return null
+    return accessRoles?.find((role) => role.id === license.accessRoleId) ?? null
+  }
+
+  function allows(target: string, action: AccessAction) {
+    const id = accessPage(target)
+    if (!(ACCESS_PAGE_IDS as readonly string[]).includes(id)) return true
+    const assigned = signedInAccessRole()
+    if (assigned) {
+      const flags = assigned.permissions.find((item) => item.page === id)
+      if (flags) return flags[action]
+      return defaultAccess(assigned.systemKey, id as AccessPageId)[action]
+    }
+    const key = license && license.state === 'active' ? workspaceRole(license) : 'owner'
+    const saved = accessRoles
+      ?.find((role) => role.systemKey === key)
+      ?.permissions.find((item) => item.page === id)
+    if (saved) return saved[action]
+    return defaultAccess(key, id as AccessPageId)[action]
+  }
+
   async function showPage(next: string) {
-    setPage(next)
+    const fallback = (ACCESS_PAGE_IDS as readonly string[]).find((id) => allows(id, 'read')) ?? 'Dashboard'
+    const allowed = !license || allows(next, 'read') ? next : fallback
+    setPage(allowed)
     setQuery('')
     setFilter('all')
     if (next === 'Leads') setLeads((await bridge()?.leads()) ?? [])
@@ -409,12 +472,31 @@ export function LeadsGhrApp() {
         <nav className="la-nav" aria-label="Main navigation">
           {navigation
             .filter(({ label, text }) => {
+              if (label === 'Email') {
+                if (!['Email Filtering', 'Email Validation', 'Email Spam Check', 'Email Templates'].some((child) => allows(child, 'read')))
+                  return false
+              } else if (label === 'Settings') {
+                if (!['Preferences', 'License', 'Users', 'Pricing', 'Roles'].some((child) => allows(child, 'read')))
+                  return false
+              } else if (!allows(label, 'read')) return false
               const query = navQuery.trim().toLowerCase()
               if (!query) return true
               if (label.toLowerCase().includes(query) || text?.toLowerCase().includes(query)) return true
               if (label === 'Settings') {
-                const settingsChildren = ['preferences', 'license', 'users']
-                if (settingsChildren.some((name) => name.includes(query) || query.includes(name)))
+                const settingsChildren: [string, string][] = [
+                  ['preferences', 'Preferences'],
+                  ['license', 'License'],
+                  ['users', 'Users'],
+                  ['pricing', 'Pricing'],
+                  ['roles', 'Roles'],
+                  ['permissions', 'Roles'],
+                ]
+                if (
+                  settingsChildren.some(
+                    ([name, pageName]) =>
+                      (name.includes(query) || query.includes(name)) && allows(pageName, 'read'),
+                  )
+                )
                   return true
               }
               const children =
@@ -505,39 +587,31 @@ export function LeadsGhrApp() {
                   >
                     <div className="la-sidebar-settings-clip">
                       <div className="la-sidebar-settings-children" id="la-settings-submenu">
-                        <button
-                          type="button"
-                          title="Preferences"
-                          aria-current={page === 'Preferences' ? 'page' : undefined}
-                          onClick={() => void showPage('Preferences')}
-                        >
-                          <NavIcon className="la-sidebar-rail-icon" name="settings" size={16} />
-                          Preferences
-                        </button>
-                        {/* Local mode (LEADSGHR_MODE=local) has no license, so there is no License page. */}
-                        {!(license.state === 'active' && license.local) && (
-                          <button
-                            type="button"
-                            title="License"
-                            aria-current={page === 'License' ? 'page' : undefined}
-                            onClick={() => void showPage('License')}
-                          >
-                            <NavIcon className="la-sidebar-rail-icon" name="compliance" size={16} />
-                            License
-                          </button>
-                        )}
-                        {/* Admin licenses (and local mode) see Users; ordinary user licenses do not. */}
-                        {license.state === 'active' && license.role === 'admin' && (
-                          <button
-                            type="button"
-                            title="Users"
-                            aria-current={page === 'Users' ? 'page' : undefined}
-                            onClick={() => void showPage('Users')}
-                          >
-                            <NavIcon className="la-sidebar-rail-icon" name="users" size={16} />
-                            Users
-                          </button>
-                        )}
+                        {(
+                          [
+                            ['Preferences', 'settings'],
+                            ['License', 'compliance'],
+                            ['Users', 'users'],
+                            ['Pricing', 'pricing'],
+                            ['Roles', 'roles'],
+                          ] as const
+                        )
+                          .filter(([child]) => {
+                            if (child === 'License' && license.state === 'active' && license.local) return false
+                            return allows(child, 'read')
+                          })
+                          .map(([child, childIcon]) => (
+                            <button
+                              key={child}
+                              type="button"
+                              title={child === 'Roles' ? 'Roles and permissions' : child}
+                              aria-current={page === child ? 'page' : undefined}
+                              onClick={() => void showPage(child)}
+                            >
+                              <NavIcon className="la-sidebar-rail-icon" name={childIcon} size={16} />
+                              {child === 'Roles' ? 'Roles and permissions' : child}
+                            </button>
+                          ))}
                       </div>
                     </div>
                   </div>
@@ -590,7 +664,8 @@ export function LeadsGhrApp() {
             <span>
               <strong>Hi, {account.firstName}</strong>
               <small>
-                {license.state === 'active' && license.role === 'admin' ? 'Admin' : 'User'}
+                {signedInAccessRole()?.name ??
+                  WORKSPACE_ROLE_LABEL[license?.state === 'active' ? workspaceRole(license) : 'owner']}
                 {appVersion ? ` · v${appVersion}` : ''}
               </small>
             </span>
@@ -617,19 +692,19 @@ export function LeadsGhrApp() {
                     : undefined
           }
           action={
-            page === 'Pipeline' ? (
+            page === 'Pipeline' && allows('Pipeline', 'add') ? (
               <Button type="button" onClick={() => openPipelineCreateRef.current?.()}>
                 <Icon name="add" size={16} /> Create pipeline
               </Button>
-            ) : page === 'New Search' && searchStep !== 'locations' ? (
+            ) : page === 'New Search' && searchStep !== 'locations' && allows('New Search', 'add') ? (
               <Button type="button" onClick={() => openAddNicheRef.current?.()}>
                 <Icon name="add" size={16} /> Add custom niche
               </Button>
-            ) : page === 'Niche Library' ? (
+            ) : page === 'Niche Library' && allows('Niche Library', 'add') ? (
               <Button type="button" onClick={() => openLibraryAddRef.current?.()}>
                 <Icon name="add" size={16} /> Add niche
               </Button>
-            ) : page === 'Crawl Results' && crawlExport ? (
+            ) : page === 'Crawl Results' && crawlExport && allows('New Search', 'add') ? (
               <Button type="button" onClick={() => exportAgainRef.current?.()}>
                 <Icon name="exports" size={16} /> Export again
               </Button>
@@ -657,9 +732,21 @@ export function LeadsGhrApp() {
                   </>
                 )}
               </Button>
-            ) : page === 'Users' ? (
-              <Button type="button" onClick={() => openUsersCreateRef.current?.()}>
+            ) : page === 'Users' && allows('Users', 'add') ? (
+              <Button
+                type="button"
+                disabled={
+                  (signedInAccessRole()?.systemKey ??
+                    (license?.state === 'active' ? workspaceRole(license) : 'owner')) === 'organization' &&
+                  activeUsers >= planSeatLimit(preferences)
+                }
+                onClick={() => openUsersCreateRef.current?.()}
+              >
                 <Icon name="add" size={16} /> Add user
+              </Button>
+            ) : page === 'Roles' && allows('Roles', 'add') ? (
+              <Button type="button" onClick={() => openRolesCreateRef.current?.()}>
+                <Icon name="add" size={16} /> Add role
               </Button>
             ) : undefined
           }
@@ -817,11 +904,40 @@ export function LeadsGhrApp() {
           ) : page === 'License' ? (
             <LicenseSettingsPage view={license} onChange={setLicense} />
           ) : page === 'Users' ? (
-            license.state === 'active' && license.role === 'admin' ? (
-              <UsersPage createRef={openUsersCreateRef} />
+            allows('Users', 'read') ? (
+              <UsersPage
+                createRef={openUsersCreateRef}
+                roles={accessRoles}
+                seatLimit={
+                  (signedInAccessRole()?.systemKey ??
+                    (license?.state === 'active' ? workspaceRole(license) : 'owner')) === 'organization'
+                    ? planSeatLimit(preferences)
+                    : null
+                }
+                onActiveCount={setActiveUsers}
+              />
             ) : (
               <p className="la-users-error" role="alert">
-                Only an admin license can manage users.
+                This role cannot manage users.
+              </p>
+            )
+          ) : page === 'Pricing' ? (
+            <PricingPage preferences={preferences} onChange={updatePreferences} />
+          ) : page === 'Roles' ? (
+            allows('Roles', 'read') ? (
+              <RolesPage
+                roles={accessRoles}
+                loading={accessRoles === null}
+                loadError={accessError}
+                canAdd={allows('Roles', 'add')}
+                canUpdate={allows('Roles', 'update')}
+                canDelete={allows('Roles', 'delete')}
+                createRef={openRolesCreateRef}
+                onRoles={setAccessRoles}
+              />
+            ) : (
+              <p className="la-users-error" role="alert">
+                This role cannot open roles and permissions.
               </p>
             )
           ) : page === 'Profile' || page === 'Preferences' ? (

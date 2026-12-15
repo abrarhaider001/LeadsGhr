@@ -33,7 +33,7 @@ export const PREFERENCE_VALUE_UPGRADES: Readonly<
  * Every preference except `scanPublicWebsites` (always off) must appear exactly once; the test checks this.
  */
 export const PREFERENCE_SECTIONS: readonly {
-  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'zillow' | 'updates'
+  id: 'appearance' | 'crawler' | 'search' | 'email-validation' | 'zillow' | 'updates' | 'organization'
   title: string
   settings: readonly { key: keyof DesktopPreferences; label: string }[]
 }[] = [
@@ -134,6 +134,14 @@ export const PREFERENCE_SECTIONS: readonly {
     id: 'updates',
     title: 'Updates',
     settings: [{ key: 'autoUpdate', label: 'Download updates automatically' }],
+  },
+  {
+    id: 'organization',
+    title: 'Organization',
+    settings: [
+      { key: 'organizationPlan', label: 'Plan' },
+      { key: 'organizationSeatLimit', label: 'Custom plan seat limit' },
+    ],
   },
 ]
 

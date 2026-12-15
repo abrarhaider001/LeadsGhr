@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  maskLicenseKey,
-  type LicenseRole,
-  type LicenseUserSummary,
-} from '@leadsghr/license'
-import { Button, DatePicker, Input, Label, Table } from '@leadsghr/ui'
+import { maskLicenseKey, type LicenseUserSummary } from '@leadsghr/license'
+import type { AccessRole } from '@leadsghr/schemas'
+import { Button, DatePicker, EmptyState, Input, Label, Table } from '@leadsghr/ui'
 import { CustomSelect } from './custom-select'
 
 type UsersBridge = {
@@ -14,7 +11,7 @@ type UsersBridge = {
   createLicenseUser(input: {
     name: string
     email: string
-    role: LicenseRole
+    accessRoleId: string
     expiresAt: string
   }): Promise<
     | {
@@ -59,10 +56,21 @@ const userStatus = (user: LicenseUserSummary) => {
 }
 
 type StatusFilter = 'all' | 'active' | 'expired' | 'revoked'
-type RoleFilter = 'all' | 'admin' | 'user'
 
 /** Settings → Users: listing on the page; Add user opens the shared right-side panel. */
-export function UsersPage({ createRef }: { createRef?: { current: (() => void) | null } }) {
+export function UsersPage({
+  createRef,
+  roles,
+  seatLimit = null,
+  onActiveCount,
+}: {
+  createRef?: { current: (() => void) | null }
+  /** Roles from Settings → Roles and permissions, including ones added on that page. */
+  roles: AccessRole[] | null
+  /** When set, this organization cannot add users past the plan. Owner passes null. */
+  seatLimit?: number | null
+  onActiveCount?: (count: number) => void
+}) {
   const [users, setUsers] = useState<LicenseUserSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
@@ -72,20 +80,35 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
   const [createdKey, setCreatedKey] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<LicenseRole>('user')
+  const [role, setRole] = useState('')
   const [expiresAt, setExpiresAt] = useState(defaultExpiry)
   const [formError, setFormError] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
+  const [roleFilter, setRoleFilter] = useState('all')
+  const userRoleId = roles?.find((item) => item.systemKey === 'user')?.id ?? roles?.[0]?.id ?? ''
+  const activeCount = useMemo(() => users.filter((user) => userStatus(user) === 'Active').length, [users])
+  const shownRoleId = (user: LicenseUserSummary) => {
+    if (user.accessRoleId) return user.accessRoleId
+    const key = user.role === 'admin' ? 'admin' : 'user'
+    return roles?.find((item) => item.systemKey === key)?.id ?? ''
+  }
+  const shownRoleName = (user: LicenseUserSummary) =>
+    user.accessRoleName ?? (user.role === 'admin' ? 'Admin' : 'User')
+  const seatsFull = seatLimit != null && activeCount >= seatLimit
+
+  useEffect(() => {
+    onActiveCount?.(activeCount)
+  }, [activeCount, onActiveCount])
+
   const visibleUsers = useMemo(
     () =>
       users.filter((user) => {
         const statusMatches =
           statusFilter === 'all' || userStatus(user).toLowerCase() === statusFilter
-        const roleMatches = roleFilter === 'all' || user.role === roleFilter
+        const roleMatches = roleFilter === 'all' || shownRoleId(user) === roleFilter
         return statusMatches && roleMatches
       }),
-    [users, statusFilter, roleFilter],
+    [users, statusFilter, roleFilter, roles],
   )
 
   async function refresh() {
@@ -126,9 +149,13 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
   })
 
   function openDrawer() {
+    if (seatsFull) {
+      setError(`This plan allows ${seatLimit} users.`)
+      return
+    }
     setName('')
     setEmail('')
-    setRole('user')
+    setRole(userRoleId)
     setExpiresAt(defaultExpiry())
     setCreatedKey('')
     setFormError('')
@@ -143,6 +170,14 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
   async function createUser() {
     const api = usersBridge()
     if (typeof api?.createLicenseUser !== 'function' || busy) return
+    if (!role) {
+      setFormError('Choose a role.')
+      return
+    }
+    if (seatsFull) {
+      setFormError(`This plan allows ${seatLimit} users.`)
+      return
+    }
     setBusy(true)
     setFormError('')
     setMessage('')
@@ -151,7 +186,7 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
       const result = await api.createLicenseUser({
         name,
         email,
-        role,
+        accessRoleId: role,
         expiresAt: new Date(`${expiresAt}T23:59:59.000Z`).toISOString(),
       })
       if (!result.ok) {
@@ -231,11 +266,10 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
           <CustomSelect
             label="Role"
             value={roleFilter}
-            onChange={(value) => setRoleFilter(value as RoleFilter)}
+            onChange={setRoleFilter}
             options={[
               { value: 'all', label: 'All roles' },
-              { value: 'user', label: 'Users' },
-              { value: 'admin', label: 'Admins' },
+              ...(roles ?? []).map((item) => ({ value: item.id, label: item.name })),
             ]}
           />
           <Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading || busy}>
@@ -248,6 +282,11 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
           {message}
         </p>
       ) : null}
+      {seatLimit != null ? (
+        <p className="la-users-message" role="status">
+          {activeCount.toLocaleString()} of {seatLimit.toLocaleString()} users on this plan.
+        </p>
+      ) : null}
       {error ? (
         <p className="la-users-error" role="alert">
           {error}
@@ -257,11 +296,14 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
         data={visibleUsers}
         loading={loading && users.length === 0}
         empty={
-          <p className="la-users-empty">
-            {users.length === 0
-              ? 'No users yet. Use Add user to create the first one.'
-              : 'No users match these filters.'}
-          </p>
+          users.length === 0 ? (
+            <EmptyState title="No users yet" description="Use Add user to create the first one." />
+          ) : (
+            <EmptyState
+              title="No matching users"
+              description="No user matches these filters. Choose another status or role to see them."
+            />
+          )
         }
         tableClassName="la-users-table"
         rowKey={(user) => user.id}
@@ -271,7 +313,13 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
           {
             field: 'role',
             header: 'Role',
-            cell: (user) => <span className={`la-users-role is-${user.role}`}>{user.role}</span>,
+            cell: (user) => {
+              const assigned = roles?.find((item) => item.id === user.accessRoleId)
+              const elevated = assigned
+                ? assigned.systemKey === 'owner' || assigned.systemKey === 'admin'
+                : user.role === 'admin'
+              return <span className={elevated ? 'la-users-role is-admin' : 'la-users-role'}>{shownRoleName(user)}</span>
+            },
           },
           {
             field: 'keyEnd',
@@ -373,11 +421,8 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
                 <CustomSelect
                   label="Role"
                   value={role}
-                  options={[
-                    { value: 'user', label: 'User' },
-                    { value: 'admin', label: 'Admin' },
-                  ]}
-                  onChange={(value) => setRole(value === 'admin' ? 'admin' : 'user')}
+                  options={(roles ?? []).map((item) => ({ value: item.id, label: item.name }))}
+                  onChange={setRole}
                 />
                 <Label htmlFor="la-users-expires">Expires</Label>
                 <DatePicker
@@ -423,7 +468,7 @@ export function UsersPage({ createRef }: { createRef?: { current: (() => void) |
               <button
                 type="button"
                 className="la-niche-panel-submit"
-                disabled={busy || !name.trim() || !email.trim()}
+                disabled={busy || !name.trim() || !email.trim() || !role}
                 onClick={() => void createUser()}
               >
                 {busy ? 'Creating…' : 'Add user'}

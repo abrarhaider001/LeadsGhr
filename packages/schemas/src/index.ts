@@ -185,6 +185,9 @@ export const desktopPreferencesSchema = z.object({
     .default(ZILLOW_TIMING_DEFAULTS.locationPauseSec),
   /** Download new LeadsGhr versions in the background (installed app only). Off: only show that one is available. */
   autoUpdate: z.boolean().default(true),
+  /** Settings → Pricing. Custom uses organizationSeatLimit; the other plans use a fixed seat count. */
+  organizationPlan: z.enum(['basic', 'expert', 'enterprise', 'custom']).default('custom'),
+  organizationSeatLimit: z.number().int().min(1).max(10000).default(100),
 })
 export type DesktopPreferences = z.infer<typeof desktopPreferencesSchema>
 export const defaultDesktopPreferences: DesktopPreferences = {
@@ -253,6 +256,8 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   zillowPagePauseSec: ZILLOW_TIMING_DEFAULTS.pagePauseSec,
   zillowLocationPauseSec: ZILLOW_TIMING_DEFAULTS.locationPauseSec,
   autoUpdate: true,
+  organizationPlan: 'custom',
+  organizationSeatLimit: 100,
 }
 
 export const emailVerifyCheckFlagsSchema = z.object({
@@ -514,6 +519,7 @@ export * from './email-templates'
 export * from './scraper'
 export * from './search-timing'
 export * from './zillow'
+export * from './access'
 
 /** The Dashboard's numbers, computed from local SQLite by the desktop app (apps/desktop/src/dashboard.ts). */
 /** The Python the Zillow profile script runs with: LeadsGhr's own (bundled), one installed on the PC, or none. */

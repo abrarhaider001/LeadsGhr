@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 /*
  * LeadsGhr license service (AGENTS.md, "License keys"). Called by the desktop app and every extension:
- *   POST { action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user', key, product, installationId, ... }
+ *   POST { action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user' | 'list_roles' | 'save_role' | 'delete_role', key, product, installationId, ... }
  * A key is activated once per product and bound to the installation that activated it. Answers carry
  * status, expiry, last eight characters, role, name, email, and which products the key is used on.
  * Admin actions (list/create/revoke users) require an active admin key on this installation.
@@ -10,6 +10,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const PRODUCTS = ['desktop', 'mailer', 'tracker', 'scraper', 'zillow'] as const
 const ROLES = ['admin', 'user'] as const
+const PAGES = [
+  'Dashboard', 'Pipeline', 'Crawler', 'New Search', 'Niche Library', 'Zillow Scraper',
+  'Email Filtering', 'Email Validation', 'Email Spam Check', 'Email Templates',
+  'Email Sending', 'Email Tracking', 'LeadsGhr Scraper',
+  'Leads', 'Runs', 'Profiles', 'Exports', 'Compliance',
+  'Profile', 'Preferences', 'License', 'Users', 'Pricing', 'Roles',
+] as const
+const SYSTEM_KEYS = ['owner', 'admin', 'organization', 'user'] as const
 const allowed = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -63,17 +71,68 @@ async function listUsers(db: Db) {
     list.push(row.product)
     byLicense.set(row.license_id, list)
   }
-  return (keys ?? []).map((row) => ({
-    id: row.id as string,
-    name: row.name as string,
-    email: row.email as string,
-    role: roleOf(row.role as string),
-    expiresAt: row.expires_at as string,
-    revokedAt: (row.revoked_at as string | null) ?? null,
-    createdAt: row.created_at as string,
-    keyEnd: String(row.license_key).slice(-8),
-    products: slots((byLicense.get(row.id as string) ?? []).map((product) => ({ product }))),
-  }))
+  const { data: links, error: linkError } = await db.from('user_access_roles').select('license_id, access_role_id')
+  const { data: roleNames } = linkError ? { data: null } : await db.from('access_roles').select('id, name')
+  const nameOf = new Map((roleNames ?? []).map((item) => [item.id as string, item.name as string]))
+  const roleOfUser = new Map(
+    linkError ? [] : (links ?? []).map((item) => [item.license_id as string, item.access_role_id as string]),
+  )
+  return (keys ?? []).map((row) => {
+    const accessRoleId = roleOfUser.get(row.id as string)
+    return {
+      id: row.id as string,
+      name: row.name as string,
+      email: row.email as string,
+      role: roleOf(row.role as string),
+      expiresAt: row.expires_at as string,
+      revokedAt: (row.revoked_at as string | null) ?? null,
+      createdAt: row.created_at as string,
+      keyEnd: String(row.license_key).slice(-8),
+      products: slots((byLicense.get(row.id as string) ?? []).map((product) => ({ product }))),
+      ...(accessRoleId ? { accessRoleId, accessRoleName: nameOf.get(accessRoleId) ?? '' } : {}),
+    }
+  })
+}
+
+const flagsFor = (systemKey: string | null, page: string) => {
+  const all = { read: true, add: true, update: true, delete: true }
+  const none = { read: false, add: false, update: false, delete: false }
+  if (systemKey === 'owner') return all
+  if ((systemKey === 'admin' || systemKey === 'organization') && (page === 'Pricing' || page === 'Roles')) return none
+  if (systemKey === 'user' && (page === 'Pricing' || page === 'Roles' || page === 'Users')) return none
+  if (systemKey === 'user' && (page === 'Profile' || page === 'Preferences' || page === 'License'))
+    return { read: true, add: false, update: true, delete: false }
+  if (systemKey === null) return none
+  return all
+}
+
+async function listRoles(db: Db) {
+  const { data: roles, error } = await db.from('access_roles').select('id, name, system_key, created_at')
+  if (error) throw new Error(error.message)
+  const { data: permissions, error: permissionError } = await db
+    .from('access_role_permissions')
+    .select('role_id, page, can_read, can_add, can_update, can_delete')
+  if (permissionError) throw new Error(permissionError.message)
+  const rank = (key: string | null) => (key === 'owner' ? 0 : key === 'admin' ? 1 : key === 'organization' ? 2 : key === 'user' ? 3 : 4)
+  return [...(roles ?? [])]
+    .sort((a, b) => rank(a.system_key as string | null) - rank(b.system_key as string | null) || String(a.created_at).localeCompare(String(b.created_at)))
+    .map((role) => {
+      const systemKey = (SYSTEM_KEYS.find((item) => item === role.system_key) ?? null) as (typeof SYSTEM_KEYS)[number] | null
+      return {
+        id: role.id as string,
+        name: role.name as string,
+        systemKey,
+        createdAt: role.created_at as string,
+        permissions: PAGES.map((page) => {
+          const row = (permissions ?? []).find((item) => item.role_id === role.id && item.page === page)
+          const flags = row
+            ? { read: Boolean(row.can_read), add: Boolean(row.can_add), update: Boolean(row.can_update), delete: Boolean(row.can_delete) }
+            : flagsFor(systemKey, page)
+          if (systemKey === 'owner' && page === 'Roles') flags.read = true
+          return { page, ...flags }
+        }),
+      }
+    })
 }
 
 Deno.serve(async (request) => {
@@ -89,8 +148,11 @@ Deno.serve(async (request) => {
     role?: string
     expiresAt?: string
     userId?: string
+    roleId?: string
+    accessRoleId?: string
+    permissions?: { page?: string; read?: boolean; add?: boolean; update?: boolean; delete?: boolean }[]
   } | null
-  const actions = ['activate', 'check', 'list_users', 'create_user', 'revoke_user'] as const
+  const actions = ['activate', 'check', 'list_users', 'create_user', 'revoke_user', 'list_roles', 'save_role', 'delete_role'] as const
   const key = typeof body?.key === 'string' ? normalizeKey(body.key) : null
   const product = PRODUCTS.find((item) => item === body?.product)
   const installation =
@@ -146,6 +208,11 @@ Deno.serve(async (request) => {
     .eq('product', product)
 
   const all = [...(activations ?? []).filter((item) => item.product !== product), mine]
+  const { data: assignedRole, error: assignedError } = await db
+    .from('user_access_roles')
+    .select('access_role_id')
+    .eq('license_id', row.id)
+    .maybeSingle()
   const active = {
     status: 'active' as const,
     expiresAt: row.expires_at,
@@ -155,6 +222,7 @@ Deno.serve(async (request) => {
     role: roleOf(row.role),
     name: row.name ?? '',
     email: row.email ?? '',
+    ...(!assignedError && assignedRole?.access_role_id ? { accessRoleId: assignedRole.access_role_id as string } : {}),
   }
 
   if (body.action === 'activate' || body.action === 'check') return json(active)
@@ -163,6 +231,60 @@ Deno.serve(async (request) => {
 
   try {
     if (body.action === 'list_users') return json({ ...active, users: await listUsers(db) })
+
+    if (body.action === 'list_roles') return json({ ...active, roles: await listRoles(db) })
+
+    if (body.action === 'delete_role') {
+      const roleId = typeof body.roleId === 'string' ? body.roleId.trim() : ''
+      if (!/^[0-9a-f-]{36}$/i.test(roleId)) return json({ ...active, error: 'That role was not found.' }, 400)
+      const { data: target } = await db.from('access_roles').select('id, system_key').eq('id', roleId).maybeSingle()
+      if (!target) return json({ ...active, error: 'That role was not found.' }, 404)
+      if (target.system_key) return json({ ...active, error: 'Owner, Admin, Organization, and User stay in the list.' }, 400)
+      const { error: deleteError } = await db.from('access_roles').delete().eq('id', roleId)
+      if (deleteError) return json({ ...active, error: deleteError.message }, 500)
+      return json({ ...active, roles: await listRoles(db) })
+    }
+
+    if (body.action === 'save_role') {
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      const roleId = typeof body.roleId === 'string' && /^[0-9a-f-]{36}$/i.test(body.roleId) ? body.roleId : ''
+      if (!name || name.length > 80) return json({ ...active, error: 'Enter a role name.' }, 400)
+      const sent = new Map(
+        (body.permissions ?? [])
+          .filter((item) => PAGES.includes(item.page as (typeof PAGES)[number]))
+          .map((item) => [item.page as string, item]),
+      )
+      const existing = roleId
+        ? (await db.from('access_roles').select('id, system_key, name').eq('id', roleId).maybeSingle()).data
+        : null
+      if (roleId && !existing) return json({ ...active, error: 'That role was not found.' }, 404)
+      const systemKey = (existing?.system_key as string | null) ?? null
+      const storedName = systemKey ? (existing?.name as string) : name
+      const { data: duplicate } = await db.from('access_roles').select('id, name')
+      if ((duplicate ?? []).some((item) => item.id !== existing?.id && String(item.name).toLowerCase() === storedName.toLowerCase()))
+        return json({ ...active, error: 'A role with that name already exists.' }, 400)
+      const id = (existing?.id as string) ?? crypto.randomUUID()
+      if (!existing) {
+        const { error: insertError } = await db.from('access_roles').insert({ id, name: storedName, system_key: null })
+        if (insertError) return json({ ...active, error: insertError.message }, 500)
+      } else if (!systemKey) {
+        const { error: renameError } = await db.from('access_roles').update({ name: storedName }).eq('id', id)
+        if (renameError) return json({ ...active, error: renameError.message }, 500)
+      }
+      const rows = PAGES.map((page) => {
+        const item = sent.get(page)
+        const flags = item
+          ? { read: Boolean(item.read), add: Boolean(item.add), update: Boolean(item.update), delete: Boolean(item.delete) }
+          : flagsFor(systemKey, page)
+        if (systemKey === 'owner' && page === 'Roles') flags.read = true
+        return { role_id: id, page, can_read: flags.read, can_add: flags.add, can_update: flags.update, can_delete: flags.delete }
+      })
+      const { error: clearError } = await db.from('access_role_permissions').delete().eq('role_id', id)
+      if (clearError) return json({ ...active, error: clearError.message }, 500)
+      const { error: writeError } = await db.from('access_role_permissions').insert(rows)
+      if (writeError) return json({ ...active, error: writeError.message }, 500)
+      return json({ ...active, roles: await listRoles(db) })
+    }
 
     if (body.action === 'revoke_user') {
       const userId = typeof body.userId === 'string' ? body.userId.trim() : ''
@@ -197,7 +319,17 @@ Deno.serve(async (request) => {
     const users = await listUsers(db)
     const created = users.find((item) => item.email === email && item.keyEnd === newKey.slice(-8))
     if (!created) return json({ ...active, error: 'User was created but could not be listed.', licenseKey: newKey }, 500)
-    return json({ ...active, licenseKey: newKey, users: [created] })
+    const accessRoleId = typeof body.accessRoleId === 'string' && /^[0-9a-f-]{36}$/i.test(body.accessRoleId) ? body.accessRoleId : ''
+    if (accessRoleId) {
+      const { error: linkError } = await db.from('user_access_roles').upsert(
+        { license_id: created.id, access_role_id: accessRoleId },
+        { onConflict: 'license_id' },
+      )
+      if (linkError) return json({ ...active, error: linkError.message, licenseKey: newKey }, 500)
+    }
+    const listed = accessRoleId ? await listUsers(db) : users
+    const withRole = listed.find((item) => item.id === created.id) ?? created
+    return json({ ...active, licenseKey: newKey, users: [withRole] })
   } catch (failure) {
     return json({ ...active, error: failure instanceof Error ? failure.message : 'User management failed' }, 500)
   }

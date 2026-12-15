@@ -487,6 +487,8 @@ type PreferenceKey = Exclude<
   | 'zillowProfilePauseSec'
   | 'zillowProfileWorkers'
   | 'zillowProfileMode'
+  | 'organizationPlan'
+  | 'organizationSeatLimit'
 >
 
 const emailVerifyCheckOptions: { key: EmailVerifyCheckKey; title: string; detail: string }[] = [

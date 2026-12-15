@@ -94,6 +94,21 @@ const ICONS = {
     ],
     accent: ['M12 9.2a2.8 2.8 0 1 0 0 5.6a2.8 2.8 0 1 0 0-5.6z'],
   },
+  // Settings → Pricing: a price tag, with the hole in the brand colour.
+  pricing: {
+    base: ['M4 8.5V4h4.5L20 15.5 15.5 20 4 8.5z'],
+    accent: ['F:M7.2 6.2a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z'],
+  },
+  // Settings → Roles and permissions: a person and a short list, last line in the brand colour.
+  roles: {
+    base: [
+      'M8 5.2a2.4 2.4 0 1 0 0 4.8a2.4 2.4 0 1 0 0-4.8z',
+      'M3.6 19.2a4.4 4.4 0 0 1 8.8 0',
+      'M15 9.5h5.5',
+      'M15 13h5.5',
+    ],
+    accent: ['M15 16.5h3.5'],
+  },
   // Settings → Users (admin licenses only): two people with a green plus.
   users: {
     base: ['M9 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z', 'M3.5 20a5.5 5.5 0 0 1 11 0', 'M16.2 5.8a2.6 2.6 0 1 1 0 5.2'],

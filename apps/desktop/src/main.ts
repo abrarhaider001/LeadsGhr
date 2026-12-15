@@ -26,13 +26,14 @@ import {
   leadsGhrSettingsDirectory,
 } from './paths'
 import { leadsGhrDataFile, prepareDataFolder } from './data-folder'
-import { registerLicenseIpc } from './license'
+import { localMode, registerLicenseIpc, remoteAccessRoleDelete, remoteAccessRoleList, remoteAccessRoleSave } from './license'
 import { z } from 'zod'
 import { registerCrawlerTest } from './crawler-test'
 import { autoUpdater } from 'electron-updater'
 import { scanMaps } from './maps-scan'
 import { createCrawlRunStore, registerCrawlRunIpc } from './crawl-runs'
 import { registerScraperIpc } from './scraper-bridge'
+import { registerAccessRoleIpc } from './access-roles'
 import { registerZillowIpc } from './zillow'
 import { createZillowCoverageStore, registerZillowCoverageIpc } from './zillow-coverage'
 import { registerDashboardIpc } from './dashboard'
@@ -162,6 +163,12 @@ app.whenReady().then(async () => {
   registerZillowIpc(readPreferences, zillowCoverage)
   registerZillowCoverageIpc(zillowCoverage)
   registerDashboardIpc(localStore().db)
+  registerAccessRoleIpc(
+    localStore().db,
+    localMode()
+      ? null
+      : { list: remoteAccessRoleList, save: remoteAccessRoleSave, remove: remoteAccessRoleDelete },
+  )
   registerPythonIpc()
   registerEmailVerifyIpc(localStore().db)
   registerEmailTemplateIpc()
@@ -453,7 +460,7 @@ Next: extract the ZIP to a folder named ${folderName}, then open chrome://extens
     shell.showItemInFolder(path)
   })
   // License key (shown after the splash screen and in Settings → License).
-  registerLicenseIpc()
+  registerLicenseIpc(localStore().db)
   // Version and updates (Settings → Preferences → Updates, the update banner, and the splash screen).
   ipcMain.handle('leadsghr:app:version', () => app.getVersion())
   ipcMain.handle('leadsghr:update:status', () => updateState)
