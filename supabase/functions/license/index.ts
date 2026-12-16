@@ -2,14 +2,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 /*
  * LeadsGhr license service (AGENTS.md, "License keys"). Called by the desktop app and every extension:
- *   POST { action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user' | 'list_roles' | 'save_role' | 'delete_role', key, product, installationId, ... }
- * A key is activated once per product and bound to the installation that activated it. Answers carry
- * status, expiry, last eight characters, role, name, email, and which products the key is used on.
- * Admin actions (list/create/revoke users) require an active admin key on this installation.
+ *   POST { action: 'activate' | 'check' | 'my_role' | 'list_users' | 'create_user' | 'revoke_user' | 'list_roles' | 'save_role' | 'delete_role', key, product, installationId, ... }
+ * A key is activated once per product and bound to the installation that activated it. Each key stores
+ * one access role. Answers carry status, expiry, last eight characters, that role, name, email, and
+ * which products the key is used on. Managing users requires a role that can add users (Owner always can).
  */
 
 const PRODUCTS = ['desktop', 'mailer', 'tracker', 'scraper', 'zillow'] as const
-const ROLES = ['admin', 'user'] as const
 const PAGES = [
   'Dashboard', 'Pipeline', 'Crawler', 'New Search', 'Niche Library', 'Zillow Scraper',
   'Email Filtering', 'Email Validation', 'Email Spam Check', 'Email Templates',
@@ -47,7 +46,7 @@ type LicenseRow = {
   license_key: string
   expires_at: string
   revoked_at: string | null
-  role: string | null
+  access_role_id: string
   name: string | null
   email: string | null
 }
@@ -56,12 +55,24 @@ type ActivationRow = { product: string; installation_hash: string; activated_at:
 const slots = (list: { product: string }[] | null) =>
   Object.fromEntries(PRODUCTS.map((item) => [item, list?.some((row) => row.product === item) ? 'used' : 'available']))
 
-const roleOf = (value: string | null | undefined) => (value === 'admin' ? 'admin' : 'user')
+type CatalogRole = {
+  id: string
+  name: string
+  systemKey: string | null
+  permissions: { page: string; add: boolean }[]
+}
+
+/** Owner can always manage users. Every other role can when its Users page allows Add. */
+const managesUsers = (role: CatalogRole | undefined) => {
+  if (!role) return false
+  if (role.systemKey === 'owner') return true
+  return role.permissions.some((item) => item.page === 'Users' && item.add)
+}
 
 async function listUsers(db: Db) {
   const { data: keys, error } = await db
     .from('license_keys')
-    .select('id, name, email, role, expires_at, revoked_at, created_at, license_key')
+    .select('id, name, email, access_role_id, expires_at, revoked_at, created_at, license_key')
     .order('created_at', { ascending: false })
   if (error) throw new Error('License list failed')
   const { data: activations } = await db.from('license_activations').select('license_id, product')
@@ -71,25 +82,23 @@ async function listUsers(db: Db) {
     list.push(row.product)
     byLicense.set(row.license_id, list)
   }
-  const { data: links, error: linkError } = await db.from('user_access_roles').select('license_id, access_role_id')
-  const { data: roleNames } = linkError ? { data: null } : await db.from('access_roles').select('id, name')
-  const nameOf = new Map((roleNames ?? []).map((item) => [item.id as string, item.name as string]))
-  const roleOfUser = new Map(
-    linkError ? [] : (links ?? []).map((item) => [item.license_id as string, item.access_role_id as string]),
-  )
+  const catalog = await listRoles(db)
+  const roleOfId = new Map(catalog.map((role) => [role.id, role]))
   return (keys ?? []).map((row) => {
-    const accessRoleId = roleOfUser.get(row.id as string)
+    const accessRoleId = row.access_role_id as string
+    const role = roleOfId.get(accessRoleId)
     return {
       id: row.id as string,
       name: row.name as string,
       email: row.email as string,
-      role: roleOf(row.role as string),
+      role: managesUsers(role) ? 'admin' : 'user',
       expiresAt: row.expires_at as string,
       revokedAt: (row.revoked_at as string | null) ?? null,
       createdAt: row.created_at as string,
       keyEnd: String(row.license_key).slice(-8),
       products: slots((byLicense.get(row.id as string) ?? []).map((product) => ({ product }))),
-      ...(accessRoleId ? { accessRoleId, accessRoleName: nameOf.get(accessRoleId) ?? '' } : {}),
+      accessRoleId,
+      accessRoleName: role?.name ?? '',
     }
   })
 }
@@ -152,7 +161,7 @@ Deno.serve(async (request) => {
     accessRoleId?: string
     permissions?: { page?: string; read?: boolean; add?: boolean; update?: boolean; delete?: boolean }[]
   } | null
-  const actions = ['activate', 'check', 'list_users', 'create_user', 'revoke_user', 'list_roles', 'save_role', 'delete_role'] as const
+  const actions = ['activate', 'check', 'list_users', 'create_user', 'revoke_user', 'list_roles', 'save_role', 'delete_role', 'my_role'] as const
   const key = typeof body?.key === 'string' ? normalizeKey(body.key) : null
   const product = PRODUCTS.find((item) => item === body?.product)
   const installation =
@@ -166,7 +175,7 @@ Deno.serve(async (request) => {
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const { data: license, error } = await db
     .from('license_keys')
-    .select('id, license_key, expires_at, revoked_at, role, name, email')
+    .select('id, license_key, expires_at, revoked_at, access_role_id, name, email')
     .eq('license_key', key)
     .maybeSingle()
   if (error) return json({ error: 'License lookup failed' }, 500)
@@ -208,26 +217,30 @@ Deno.serve(async (request) => {
     .eq('product', product)
 
   const all = [...(activations ?? []).filter((item) => item.product !== product), mine]
-  const { data: assignedRole, error: assignedError } = await db
-    .from('user_access_roles')
-    .select('access_role_id')
-    .eq('license_id', row.id)
-    .maybeSingle()
+  const catalog = await listRoles(db)
+  const assigned = catalog.find((role) => role.id === row.access_role_id)
   const active = {
     status: 'active' as const,
     expiresAt: row.expires_at,
     keyEnd: row.license_key.slice(-8),
     products: slots(all),
     activatedAt: mine.activated_at,
-    role: roleOf(row.role),
+    role: managesUsers(assigned) ? ('admin' as const) : ('user' as const),
     name: row.name ?? '',
     email: row.email ?? '',
-    ...(!assignedError && assignedRole?.access_role_id ? { accessRoleId: assignedRole.access_role_id as string } : {}),
+    accessRoleId: row.access_role_id,
+    ...(assigned ? { accessRoleName: assigned.name } : {}),
   }
 
   if (body.action === 'activate' || body.action === 'check') return json(active)
 
-  if (active.role !== 'admin') return json({ ...active, error: 'Only an admin license can manage users.' }, 403)
+  // Any active license can read its own role. The full catalog stays with people who can add users.
+  if (body.action === 'my_role') {
+    if (!assigned) return json({ ...active, error: 'Your role was not found.' }, 404)
+    return json({ ...active, roles: [assigned] })
+  }
+
+  if (!managesUsers(assigned)) return json({ ...active, error: 'Only an admin license can manage users.' }, 403)
 
   try {
     if (body.action === 'list_users') return json({ ...active, users: await listUsers(db) })
@@ -240,6 +253,11 @@ Deno.serve(async (request) => {
       const { data: target } = await db.from('access_roles').select('id, system_key').eq('id', roleId).maybeSingle()
       if (!target) return json({ ...active, error: 'That role was not found.' }, 404)
       if (target.system_key) return json({ ...active, error: 'Owner, Admin, Organization, and User stay in the list.' }, 400)
+      const { count: assignedKeys } = await db
+        .from('license_keys')
+        .select('id', { count: 'exact', head: true })
+        .eq('access_role_id', roleId)
+      if (assignedKeys) return json({ ...active, error: 'That role is still assigned to a user.' }, 400)
       const { error: deleteError } = await db.from('access_roles').delete().eq('id', roleId)
       if (deleteError) return json({ ...active, error: deleteError.message }, 500)
       return json({ ...active, roles: await listRoles(db) })
@@ -299,11 +317,12 @@ Deno.serve(async (request) => {
     // create_user
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
-    const role = ROLES.find((item) => item === body.role) ?? null
+    const accessRoleId = typeof body.accessRoleId === 'string' && /^[0-9a-f-]{36}$/i.test(body.accessRoleId) ? body.accessRoleId : ''
     const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : ''
     if (!name) return json({ ...active, error: "Enter the person's name." }, 400)
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ...active, error: 'Enter a valid email address.' }, 400)
-    if (!role) return json({ ...active, error: 'Choose admin or user.' }, 400)
+    if (!accessRoleId || !catalog.some((role) => role.id === accessRoleId))
+      return json({ ...active, error: 'Choose a role from the list.' }, 400)
     if (!expiresAt || Number.isNaN(Date.parse(expiresAt)) || Date.parse(expiresAt) <= Date.now())
       return json({ ...active, error: 'Choose an expiry date in the future.' }, 400)
 
@@ -311,7 +330,7 @@ Deno.serve(async (request) => {
       p_name: name,
       p_email: email,
       p_expires_at: new Date(expiresAt).toISOString(),
-      p_role: role,
+      p_access_role_id: accessRoleId,
     })
     if (createError || typeof newKey !== 'string')
       return json({ ...active, error: createError?.message || 'Could not create the user.' }, 500)
@@ -319,17 +338,7 @@ Deno.serve(async (request) => {
     const users = await listUsers(db)
     const created = users.find((item) => item.email === email && item.keyEnd === newKey.slice(-8))
     if (!created) return json({ ...active, error: 'User was created but could not be listed.', licenseKey: newKey }, 500)
-    const accessRoleId = typeof body.accessRoleId === 'string' && /^[0-9a-f-]{36}$/i.test(body.accessRoleId) ? body.accessRoleId : ''
-    if (accessRoleId) {
-      const { error: linkError } = await db.from('user_access_roles').upsert(
-        { license_id: created.id, access_role_id: accessRoleId },
-        { onConflict: 'license_id' },
-      )
-      if (linkError) return json({ ...active, error: linkError.message, licenseKey: newKey }, 500)
-    }
-    const listed = accessRoleId ? await listUsers(db) : users
-    const withRole = listed.find((item) => item.id === created.id) ?? created
-    return json({ ...active, licenseKey: newKey, users: [withRole] })
+    return json({ ...active, licenseKey: newKey, users: [created] })
   } catch (failure) {
     return json({ ...active, error: failure instanceof Error ? failure.message : 'User management failed' }, 500)
   }

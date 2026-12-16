@@ -7,9 +7,11 @@ import { PLANS, planSeatLimit, type PlanId } from './plans'
 /** Settings → Pricing. The owner picks the plan. An organization adds users only up to that plan's seats. */
 export function PricingPage({
   preferences,
+  canUpdate = true,
   onChange,
 }: {
   preferences: DesktopPreferences
+  canUpdate?: boolean
   onChange: (next: DesktopPreferences) => void
 }) {
   const current = preferences.organizationPlan
@@ -20,7 +22,7 @@ export function PricingPage({
   }, [preferences.organizationSeatLimit])
 
   function choose(id: PlanId) {
-    if (id === current) return
+    if (!canUpdate || id === current) return
     onChange({ ...preferences, organizationPlan: id })
   }
 
@@ -30,6 +32,7 @@ export function PricingPage({
       setSeatDraft(String(preferences.organizationSeatLimit))
       return
     }
+    if (!canUpdate) return
     if (next !== preferences.organizationSeatLimit) onChange({ ...preferences, organizationSeatLimit: next })
   }
 
@@ -163,6 +166,7 @@ export function PricingPage({
                     max={10000}
                     inputMode="numeric"
                     value={seatDraft}
+                    readOnly={!canUpdate}
                     onChange={(event) => setSeatDraft(event.target.value)}
                     onBlur={commitSeats}
                     onKeyDown={(event) => {
@@ -176,7 +180,7 @@ export function PricingPage({
               <Button
                 type="button"
                 variant={selected ? 'secondary' : 'default'}
-                disabled={selected}
+                disabled={selected || !canUpdate}
                 aria-current={selected ? 'true' : undefined}
                 onClick={() => choose(plan.id)}
               >

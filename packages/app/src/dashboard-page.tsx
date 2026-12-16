@@ -33,6 +33,77 @@ const percentChange = (now: number, before: number) =>
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).toUpperCase()
 
+function Bone({ className }: { className: string }) {
+  return <span className={`la-dash-bone ${className}`} />
+}
+
+/** Placeholder blocks in the dashboard's own layout, shown until the local summary arrives. */
+function DashboardSkeleton() {
+  return (
+    <div className="la-dash" role="status" aria-label="Loading your dashboard" aria-busy="true">
+      <div className="la-dash-two">
+        <section className="la-dash-card" aria-hidden="true">
+          <Bone className="la-dash-bone-title" />
+          <Bone className="la-dash-bone-sub" />
+          <Bone className="la-dash-bone-chart" />
+        </section>
+        <div className="la-dash-tiles" aria-hidden="true">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="la-dash-tile is-soft la-dash-skel-tile">
+              <Bone className="la-dash-bone-pill" />
+              <Bone className="la-dash-bone-mark" />
+              <Bone className="la-dash-bone-label" />
+              <Bone className="la-dash-bone-num" />
+              <Bone className="la-dash-bone-hint" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="la-dash-two">
+        <section className="la-dash-card" aria-hidden="true">
+          <Bone className="la-dash-bone-title" />
+          <div className="la-dash-skel-heat">
+            {Array.from({ length: 7 * 20 }, (_, index) => (
+              <i key={index} className="la-dash-bone la-dash-cell" />
+            ))}
+          </div>
+        </section>
+        <section className="la-dash-card" aria-hidden="true">
+          <Bone className="la-dash-bone-title" />
+          <Bone className="la-dash-bone-sub" />
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="la-dash-skel-state">
+              <Bone className="la-dash-bone-state" />
+              <Bone className="la-dash-bone-bar" />
+              <Bone className="la-dash-bone-count" />
+            </div>
+          ))}
+        </section>
+      </div>
+      <div className="la-dash-bottom">
+        <section className="la-dash-card" aria-hidden="true">
+          <Bone className="la-dash-bone-title" />
+          {Array.from({ length: 5 }, (_, index) => (
+            <Bone key={index} className="la-dash-bone-row" />
+          ))}
+        </section>
+        <section className="la-dash-card" aria-hidden="true">
+          <Bone className="la-dash-bone-title" />
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="la-dash-skel-event">
+              <Bone className="la-dash-bone-mark" />
+              <span>
+                <Bone className="la-dash-bone-label" />
+                <Bone className="la-dash-bone-hint" />
+              </span>
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  )
+}
+
 /** Results per month: a line over the last 12 months, scaled to the busiest month. */
 function MonthChart({ monthly }: { monthly: DashboardStats['monthly'] }) {
   const width = 760
@@ -161,12 +232,17 @@ export function DashboardPage({
     }
   }, [crawlRuns])
 
-  if (!stats)
-    return (
-      <div className="la-dash">
-        <p className="la-mailer-status">{error || 'Loading your dashboard…'}</p>
-      </div>
-    )
+  if (!stats) {
+    if (error)
+      return (
+        <div className="la-dash">
+          <p className="la-mailer-status" role="alert">
+            {error}
+          </p>
+        </div>
+      )
+    return <DashboardSkeleton />
+  }
 
   const yearTotal = stats.daily.reduce((sum, day) => sum + day.count, 0)
   const activeDays = stats.daily.filter((day) => day.count).length

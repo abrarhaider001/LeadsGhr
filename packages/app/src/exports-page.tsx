@@ -11,12 +11,16 @@ export function ExportsPage({
   onRefresh,
   onResume,
   showExportHistory = true,
+  canResume = true,
+  canExport = true,
 }: {
   runs: CrawlRunSummary[]
   exports: CrawlExport[]
   onRefresh(): Promise<void>
   onResume(id: string): void
   showExportHistory?: boolean
+  canResume?: boolean
+  canExport?: boolean
 }) {
   const [message, setMessage] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -142,16 +146,18 @@ export function ExportsPage({
                 header: 'Actions',
                 cell: (run) => (
                   <div className="la-history-actions">
-                    <button
-                      type="button"
-                      onClick={() => void reexport(run.id)}
-                      disabled={busyId === run.id}
-                      title="Re-export CSV"
-                      aria-label={`Re-export ${run.niches.join(', ')} run`}
-                    >
-                      <Icon name="exports" size={15} />
-                    </button>
-                    {run.nextQueryIndex < run.totalQueries && (
+                    {canExport ? (
+                      <button
+                        type="button"
+                        onClick={() => void reexport(run.id)}
+                        disabled={busyId === run.id}
+                        title="Re-export CSV"
+                        aria-label={`Re-export ${run.niches.join(', ')} run`}
+                      >
+                        <Icon name="exports" size={15} />
+                      </button>
+                    ) : null}
+                    {canResume && run.nextQueryIndex < run.totalQueries && (
                       <button
                         type="button"
                         onClick={() => onResume(run.id)}
@@ -206,7 +212,8 @@ export function ExportsPage({
                 {
                   field: 'action',
                   header: 'Action',
-                  cell: (item) => (
+                  cell: (item) =>
+                    canExport ? (
                     <button
                       type="button"
                       className="la-history-export-button la-history-export-button--icon"
@@ -217,7 +224,7 @@ export function ExportsPage({
                     >
                       <Icon name="exports" size={15} />
                     </button>
-                  ),
+                    ) : null,
                 },
               ]}
             />

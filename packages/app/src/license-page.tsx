@@ -14,6 +14,7 @@ import { ZillowMark } from './zillow-mark'
 type LicenseBridge = {
   getLicenseStatus(force?: boolean): Promise<LicenseView>
   activateLicense(key: string): Promise<LicenseView>
+  logoutLicense(): Promise<LicenseView>
   copyLicenseKey(): Promise<boolean>
 }
 export const licenseBridge = () =>
@@ -142,7 +143,7 @@ export function LicenseScreen({
   onActivated,
 }: {
   view: Extract<LicenseView, { state: 'locked' }>
-  onActivated(next: LicenseView): void
+  onActivated(next: LicenseView): void | Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(view.reason === 'missing' ? '' : view.message)
@@ -158,7 +159,7 @@ export function LicenseScreen({
     setBusy(true)
     try {
       const next = await api.activateLicense(key)
-      if (next.state === 'active') onActivated(next)
+      if (next.state === 'active') await onActivated(next)
       else setMessage(next.message)
     } catch {
       setMessage('Could not activate the key. Try again.')
@@ -368,7 +369,7 @@ export function LicenseSettingsPage({
                 {view.offline ? 'Active (offline)' : 'Active'}
               </span>
               <span className={`la-license-role is-${view.role}`}>
-                {view.role === 'admin' ? 'Admin' : 'User'}
+                {view.accessRoleName ?? (view.role === 'admin' ? 'Admin' : 'User')}
               </span>
             </div>
             <small>User information</small>

@@ -26,7 +26,15 @@ import {
   leadsGhrSettingsDirectory,
 } from './paths'
 import { leadsGhrDataFile, prepareDataFolder } from './data-folder'
-import { localMode, registerLicenseIpc, remoteAccessRoleDelete, remoteAccessRoleList, remoteAccessRoleSave } from './license'
+import {
+  localMode,
+  registerLicenseIpc,
+  remoteAccessRoleDelete,
+  remoteAccessRoleList,
+  remoteAccessRoleSave,
+  remoteOwnAccessRole,
+  signedInLicense,
+} from './license'
 import { z } from 'zod'
 import { registerCrawlerTest } from './crawler-test'
 import { autoUpdater } from 'electron-updater'
@@ -163,11 +171,18 @@ app.whenReady().then(async () => {
   registerZillowIpc(readPreferences, zillowCoverage)
   registerZillowCoverageIpc(zillowCoverage)
   registerDashboardIpc(localStore().db)
+  // A non-admin license loads only its own role. The full catalog stays on the admin list call.
   registerAccessRoleIpc(
     localStore().db,
     localMode()
       ? null
-      : { list: remoteAccessRoleList, save: remoteAccessRoleSave, remove: remoteAccessRoleDelete },
+      : {
+          list: remoteAccessRoleList,
+          own: remoteOwnAccessRole,
+          session: signedInLicense,
+          save: remoteAccessRoleSave,
+          remove: remoteAccessRoleDelete,
+        },
   )
   registerPythonIpc()
   registerEmailVerifyIpc(localStore().db)

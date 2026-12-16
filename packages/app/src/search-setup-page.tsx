@@ -330,6 +330,7 @@ export function SearchSetupPage({
   onSearch,
   onSendToScraper,
   iconActions = false,
+  canAdd = true,
   pipelineMode = false,
   pipelineDraft,
   addNicheRef,
@@ -340,6 +341,8 @@ export function SearchSetupPage({
   /** New Search only: send the searches to the LeadsGhr Scraper Chrome extension instead of searching here. */
   onSendToScraper?(criteria: SearchCriteria): void
   iconActions?: boolean
+  /** Starting a search or pipeline is the add permission for that page. */
+  canAdd?: boolean
   pipelineMode?: boolean
   pipelineDraft?: PipelineDraft | null
   addNicheRef?: { current: (() => void) | null }
@@ -1082,8 +1085,9 @@ export function SearchSetupPage({
             }
             onClick={() => {
               if (pipelineMode) {
-                if (nextAfterNiches === 'start') onSearch(criteria, details)
-                else setStep(nextAfterNiches)
+                if (nextAfterNiches === 'start') {
+                  if (canAdd) onSearch(criteria, details)
+                } else setStep(nextAfterNiches)
               } else {
                 setLocationPage(1)
                 setStep('locations')
@@ -1108,8 +1112,9 @@ export function SearchSetupPage({
             type="button"
             disabled={!criteria.selectedStates.length}
             onClick={() => {
-              if (nextAfterStates === 'start') onSearch(criteria, details)
-              else {
+              if (nextAfterStates === 'start') {
+                if (canAdd) onSearch(criteria, details)
+              } else {
                 setLocationPage(1)
                 setStep('locations')
               }
@@ -1187,13 +1192,14 @@ export function SearchSetupPage({
           </div>
           <button
             type="button"
-            disabled={!criteria.selectedLocations.length}
-            onClick={() =>
+            disabled={!canAdd || !criteria.selectedLocations.length}
+            onClick={() => {
+              if (!canAdd) return
               onSearch(
                 criteria,
                 pipelineMode && provider ? { name: pipelineName.trim(), provider } : undefined,
               )
-            }
+            }}
           >
             {pipelineMode ? 'Start crawl' : 'Search contractors'}
           </button>
@@ -1201,7 +1207,7 @@ export function SearchSetupPage({
             <button
               type="button"
               className="la-search-scraper"
-              disabled={!criteria.selectedLocations.length}
+              disabled={!canAdd || !criteria.selectedLocations.length}
               onClick={() => onSendToScraper(criteria)}
               title="Run these searches on Google Search's business list with the LeadsGhr Scraper Chrome extension"
             >

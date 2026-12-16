@@ -234,6 +234,19 @@ export function createAccessRoleStore(db: Database.Database) {
     return row ?? null
   }
 
+  /** Writes one role from the license service without removing the rest of the catalog. */
+  function upsert(role: AccessRole) {
+    const parsed = accessRoleSchema.parse(role)
+    const write = db.transaction(() => {
+      const existing = db.prepare('SELECT id FROM access_roles WHERE id = ?').get(parsed.id) as { id: string } | undefined
+      if (existing) db.prepare('UPDATE access_roles SET name = ? WHERE id = ?').run(parsed.name, parsed.id)
+      else insertRole.run(parsed.id, parsed.name, parsed.systemKey, parsed.createdAt)
+      db.prepare('DELETE FROM access_role_permissions WHERE role_id = ?').run(parsed.id)
+      for (const item of parsed.permissions) writeFlags(parsed.id, parsed.systemKey, item.page, item)
+    })
+    write()
+  }
+
   /** Replaces the cached catalog with the list returned by Supabase. */
   function replace(roles: AccessRole[]) {
     const parsed = accessRoleSchema.array().parse(roles)
@@ -258,11 +271,14 @@ export function createAccessRoleStore(db: Database.Database) {
     return row?.access_role_id ?? null
   }
 
-  return { list, save, remove, replace, choice, bindUser, assignmentFor, roleIdForEmail }
+  return { list, save, remove, replace, upsert, choice, bindUser, assignmentFor, roleIdForEmail }
 }
 
 export type AccessRoleRemote = {
   list(): Promise<unknown>
+  /** The signed-in license's own role, for a key that cannot read the whole catalog. */
+  own(): Promise<unknown | null>
+  session(): { email: string; role: 'admin' | 'user'; accessRoleId?: string } | null
   save(input: unknown): Promise<unknown>
   remove(id: string): Promise<unknown>
 }
@@ -277,9 +293,28 @@ export function registerAccessRoleIpc(db: Database.Database, remote: AccessRoleR
     store.replace(roles)
     return roles
   }
-  ipcMain.handle('leadsghr:access:roles:list', (event) => {
+  ipcMain.handle('leadsghr:access:roles:list', async (event) => {
     owner(event)
-    return remote ? published(() => remote.list()) : store.list()
+    if (!remote) return store.list()
+    try {
+      return await published(() => remote.list())
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : ''
+      if (message !== 'Only an admin license can manage users.') throw failure
+      const fromServer = await remote.own()
+      if (fromServer) {
+        const role = accessRoleSchema.parse(fromServer)
+        store.upsert(role)
+        return [role]
+      }
+      const session = remote.session()
+      const roles = store.list()
+      const id = session?.accessRoleId ?? (session?.email ? store.roleIdForEmail(session.email) : null)
+      const mine =
+        (id ? roles.find((role) => role.id === id) : undefined) ??
+        roles.find((role) => role.systemKey === (session?.role === 'admin' ? 'admin' : 'user'))
+      return mine ? [mine] : []
+    }
   })
   ipcMain.handle('leadsghr:access:roles:save', (event, input: unknown) => {
     owner(event)

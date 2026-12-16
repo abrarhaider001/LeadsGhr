@@ -90,6 +90,7 @@ export type LicenseResponse = {
   users?: LicenseUserSummary[]
   roles?: LicenseAccessRole[]
   accessRoleId?: string
+  accessRoleName?: string
   error?: string
 }
 export type LicenseAccessPermission = {
@@ -107,7 +108,16 @@ export type LicenseAccessRole = {
   permissions: LicenseAccessPermission[]
 }
 export type LicenseRequest = {
-  action: 'activate' | 'check' | 'list_users' | 'create_user' | 'revoke_user' | 'list_roles' | 'save_role' | 'delete_role'
+  action:
+    | 'activate'
+    | 'check'
+    | 'list_users'
+    | 'create_user'
+    | 'revoke_user'
+    | 'list_roles'
+    | 'save_role'
+    | 'delete_role'
+    | 'my_role'
   key: string
   product: LicenseProduct
   installationId: string
@@ -149,6 +159,9 @@ export type StoredLicense = {
   activatedAt: string
   lastCheckedAt: string
   role: LicenseRole
+  /** The one role stored on the license key. */
+  accessRoleId?: string
+  accessRoleName?: string
   name: string
   email: string
 }
@@ -169,8 +182,9 @@ export type LicenseView =
       offline: boolean
       /** Local mode (LEADSGHR_MODE=local): no key is needed or checked. */
       local?: boolean
-      /** Access role stored for this license in Supabase. */
+      /** The role stored on this license key. */
       accessRoleId?: string
+      accessRoleName?: string
     }
   | {
       state: 'locked'
@@ -372,6 +386,21 @@ function rolesFrom(response: LicenseResponse, fallback: string) {
   return { ok: true as const, roles: response.roles }
 }
 
+/** The signed-in license's own access role. Any active key can call this; it does not return the rest of the catalog. */
+export async function loadMyAccessRole(
+  key: string,
+  product: LicenseProduct,
+  installationId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true; roles: LicenseAccessRole[] } | { ok: false; message: string }> {
+  try {
+    const response = await callLicenseService({ action: 'my_role', key, product, installationId }, fetchImpl)
+    return rolesFrom(response, 'Could not load your role.')
+  } catch (failure) {
+    return { ok: false, message: failure instanceof Error ? failure.message : 'Could not load your role.' }
+  }
+}
+
 /** Admin-only: the role catalog stored in Supabase. */
 export async function listAccessRolesRemote(
   key: string,
@@ -455,6 +484,10 @@ export function applyLicenseResponse(
       : isLicenseRole(previous?.role)
         ? previous.role
         : 'user'
+    const accessRoleId =
+      typeof response.accessRoleId === 'string' ? response.accessRoleId : previous?.accessRoleId
+    const accessRoleName =
+      typeof response.accessRoleName === 'string' ? response.accessRoleName : previous?.accessRoleName
     const stored: StoredLicense = {
       key,
       expiresAt: response.expiresAt,
@@ -463,6 +496,8 @@ export function applyLicenseResponse(
       activatedAt: response.activatedAt ?? previous?.activatedAt ?? now.toISOString(),
       lastCheckedAt: now.toISOString(),
       role,
+      ...(accessRoleId ? { accessRoleId } : {}),
+      ...(accessRoleName ? { accessRoleName } : {}),
       name: (response.name ?? previous?.name ?? '').trim(),
       email: (response.email ?? previous?.email ?? '').trim().toLowerCase(),
     }
@@ -480,7 +515,8 @@ export function applyLicenseResponse(
         activatedAt: stored.activatedAt,
         lastCheckedAt: stored.lastCheckedAt,
         offline: false,
-        ...(typeof response.accessRoleId === 'string' ? { accessRoleId: response.accessRoleId } : {}),
+        ...(stored.accessRoleId ? { accessRoleId: stored.accessRoleId } : {}),
+        ...(stored.accessRoleName ? { accessRoleName: stored.accessRoleName } : {}),
       },
     }
   }
@@ -528,6 +564,8 @@ export async function checkStoredLicense(
           role: isLicenseRole(stored.role) ? stored.role : 'user',
           name: stored.name ?? '',
           email: stored.email ?? '',
+          ...(stored.accessRoleId ? { accessRoleId: stored.accessRoleId } : {}),
+          ...(stored.accessRoleName ? { accessRoleName: stored.accessRoleName } : {}),
           expiresAt: stored.expiresAt,
           keyEnd: stored.keyEnd,
           keyLength: stored.key.length,

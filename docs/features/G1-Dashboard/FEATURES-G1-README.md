@@ -6,7 +6,7 @@
 
 **Status:** Partially implemented (desktop).
 
-**Current coverage:** One local summary from SQLite drives a results-per-month chart, four bento number tiles (businesses found, with a website, Zillow agents, CSV exports), a year activity grid, top states, a recent runs table (New Search and Zillow), and an activity timeline, in light and dark themes. CSV re-export now lives on Runs and Exports. Quota usage, leads by niche, and quick-action buttons from the original requirement are not shown.
+**Current coverage:** One local summary from SQLite drives a results-per-month chart, four bento number tiles (businesses found, with a website, Zillow agents, CSV exports), a year activity grid, top states, a recent runs table (New Search and Zillow), and an activity timeline, in light and dark themes. While that summary loads, skeleton blocks fill the same layout. CSV re-export now lives on Runs and Exports. Quota usage, leads by niche, and quick-action buttons from the original requirement are not shown.
 
 **Minimum plan:** Explorer  
 **Priority:** P0  

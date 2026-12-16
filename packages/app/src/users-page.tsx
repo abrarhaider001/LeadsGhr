@@ -60,11 +60,14 @@ type StatusFilter = 'all' | 'active' | 'expired' | 'revoked'
 /** Settings → Users: listing on the page; Add user opens the shared right-side panel. */
 export function UsersPage({
   createRef,
+  canDelete = true,
   roles,
   seatLimit = null,
   onActiveCount,
 }: {
   createRef?: { current: (() => void) | null }
+  /** Revoke is the delete permission for Users. */
+  canDelete?: boolean
   /** Roles from Settings → Roles and permissions, including ones added on that page. */
   roles: AccessRole[] | null
   /** When set, this organization cannot add users past the plan. Owner passes null. */
@@ -341,20 +344,22 @@ export function UsersPage({
             header: '',
             cell: (user) => (
               <div className="la-users-action">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className={user.revokedAt ? 'la-users-action-reserved' : undefined}
-                  disabled={busy || Boolean(user.revokedAt)}
-                  tabIndex={user.revokedAt ? -1 : 0}
-                  aria-hidden={user.revokedAt ? true : undefined}
-                  onClick={() => {
-                    if (!user.revokedAt) void revokeUser(user)
-                  }}
-                >
-                  Revoke
-                </Button>
+                {canDelete ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className={user.revokedAt ? 'la-users-action-reserved' : undefined}
+                    disabled={busy || Boolean(user.revokedAt)}
+                    tabIndex={user.revokedAt ? -1 : 0}
+                    aria-hidden={user.revokedAt ? true : undefined}
+                    onClick={() => {
+                      if (!user.revokedAt) void revokeUser(user)
+                    }}
+                  >
+                    Revoke
+                  </Button>
+                ) : null}
               </div>
             ),
           },

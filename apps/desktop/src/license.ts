@@ -10,10 +10,12 @@ import {
   deleteAccessRoleRemote,
   isLicenseRole,
   listAccessRolesRemote,
+  loadMyAccessRole,
   listLicenseUsers,
   saveAccessRoleRemote,
   localLicenseView,
   isLocalMode,
+  licenseMessage,
   modeFromEnvFile,
   revokeLicenseUser,
   type LicenseRole,
@@ -77,6 +79,8 @@ async function readLicense(): Promise<StoredLicense | null> {
       lastCheckedAt:
         typeof parsed.lastCheckedAt === 'string' ? parsed.lastCheckedAt : new Date().toISOString(),
       role: isLicenseRole(parsed.role) ? parsed.role : 'user',
+      ...(typeof parsed.accessRoleId === 'string' ? { accessRoleId: parsed.accessRoleId } : {}),
+      ...(typeof parsed.accessRoleName === 'string' ? { accessRoleName: parsed.accessRoleName } : {}),
       name: typeof parsed.name === 'string' ? parsed.name : '',
       email: typeof parsed.email === 'string' ? parsed.email : '',
     }
@@ -160,6 +164,18 @@ export function registerLicenseIpc(db: Database.Database): void {
     if (!stored?.key) return false
     clipboard.writeText(stored.key)
     return true
+  })
+  ipcMain.handle('leadsghr:license:logout', async (event) => {
+    if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
+    if (localMode()) return (current = localLicenseView())
+    await saveLicense(null)
+    startupCheck = null
+    current = {
+      state: 'locked',
+      reason: 'missing',
+      message: licenseMessage('missing', 'desktop'),
+    }
+    return current
   })
   ipcMain.handle('leadsghr:license:activate', async (event, input: unknown) => {
     if (!BrowserWindow.fromWebContents(event.sender)) throw new Error('Unexpected caller')
@@ -257,6 +273,16 @@ async function readyAdmin() {
   return requireAdminLicense()
 }
 
+/** The license currently checked in this session, including the access role attached at sign-in. */
+export function signedInLicense(): { email: string; role: 'admin' | 'user'; accessRoleId?: string } | null {
+  if (!current || current.state !== 'active' || current.local) return null
+  return {
+    email: current.email,
+    role: current.role,
+    ...(current.accessRoleId ? { accessRoleId: current.accessRoleId } : {}),
+  }
+}
+
 /** Role catalog in Supabase. Used when the desktop app is not in local mode. */
 export async function remoteAccessRoleList() {
   const admin = await readyAdmin()
@@ -264,6 +290,17 @@ export async function remoteAccessRoleList() {
   const result = await listAccessRolesRemote(admin.key, 'desktop', admin.installationId)
   if (!result.ok) throw new Error(result.message)
   return result.roles
+}
+
+/** One role for the signed-in license. Returns null when the license service does not offer this call yet. */
+export async function remoteOwnAccessRole(): Promise<unknown | null> {
+  if (!current || current.state !== 'active') await checkLicense()
+  if (!current || current.state !== 'active' || current.local) return null
+  const stored = await readLicense()
+  if (!stored?.key) return null
+  const result = await loadMyAccessRole(stored.key, 'desktop', await installationId())
+  if (!result.ok) return null
+  return result.roles[0] ?? null
 }
 
 export async function remoteAccessRoleSave(input: unknown) {

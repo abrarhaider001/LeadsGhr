@@ -54,7 +54,7 @@ import { ZillowMark } from './zillow-mark'
 import { ZillowPage, type ZillowStatus, type ZillowView } from './zillow-page'
 import { EmailTemplatesPage } from './email-templates-page'
 import { UpdateBanner, useAppVersion, useUpdateState } from './updates'
-import { LicenseScreen, LicenseSettingsPage, loadLicense } from './license-page'
+import { LicenseScreen, LicenseSettingsPage, licenseBridge, loadLicense } from './license-page'
 import { UsersPage } from './users-page'
 import { PricingPage } from './pricing-page'
 import { RolesPage } from './roles-page'
@@ -225,32 +225,27 @@ export function LeadsGhrApp() {
   const [license, setLicense] = useState<LicenseView | null>(null)
   const licenseRef = useRef(license)
   licenseRef.current = license
-  useEffect(() => {
-    let active = true
-    void loadLicense().then((view) => {
-      if (active) setLicense(view)
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-  useEffect(() => {
-    let active = true
+  async function loadSignedInRoles() {
     const load = bridge()?.listAccessRoles
     if (typeof load !== 'function') {
       setAccessError('Restart LeadsGhr to manage roles.')
-      setAccessRoles([])
-      return
+      return []
     }
-    void load()
-      .then((roles) => {
-        if (active) setAccessRoles(roles)
-      })
-      .catch((failure) => {
-        if (!active) return
-        setAccessError(String(failure).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
-        setAccessRoles([])
-      })
+    try {
+      return await load()
+    } catch (failure) {
+      setAccessError(String(failure).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
+      return []
+    }
+  }
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      const view = await loadLicense()
+      if (!active) return
+      if (view.state === 'active') setAccessRoles(await loadSignedInRoles())
+      if (active) setLicense(view)
+    })()
     return () => {
       active = false
     }
@@ -393,30 +388,35 @@ export function LeadsGhrApp() {
   }
 
   function signedInAccessRole() {
-    if (license?.state !== 'active' || !license.accessRoleId) return null
-    return accessRoles?.find((role) => role.id === license.accessRoleId) ?? null
+    if (license?.state !== 'active' || accessRoles === null) return null
+    if (license.local) return accessRoles.find((role) => role.systemKey === 'owner') ?? null
+    if (license.accessRoleId) return accessRoles.find((role) => role.id === license.accessRoleId) ?? null
+    // A non-admin license cannot load the whole catalog. The list is then just that person's role.
+    if (license.role !== 'admin' && accessRoles.length === 1) return accessRoles[0]
+    const key = license.role === 'admin' ? 'admin' : 'user'
+    return accessRoles.find((role) => role.systemKey === key) ?? null
   }
 
-  function allows(target: string, action: AccessAction) {
+  /** The permission list loaded at startup for the signed-in role. A custom role is never widened to the built-in User role. */
+  function hasPermission(target: string, action: AccessAction) {
     const id = accessPage(target)
     if (!(ACCESS_PAGE_IDS as readonly string[]).includes(id)) return true
+    if (accessRoles === null) return false
     const assigned = signedInAccessRole()
     if (assigned) {
       const flags = assigned.permissions.find((item) => item.page === id)
       if (flags) return flags[action]
       return defaultAccess(assigned.systemKey, id as AccessPageId)[action]
     }
-    const key = license && license.state === 'active' ? workspaceRole(license) : 'owner'
-    const saved = accessRoles
-      ?.find((role) => role.systemKey === key)
-      ?.permissions.find((item) => item.page === id)
-    if (saved) return saved[action]
+    if (license?.state === 'active' && license.accessRoleId) return false
+    if (accessRoles.length === 0) return false
+    const key = license?.state === 'active' && license.local ? 'owner' : license?.state === 'active' && license.role === 'admin' ? 'admin' : 'user'
     return defaultAccess(key, id as AccessPageId)[action]
   }
 
   async function showPage(next: string) {
-    const fallback = (ACCESS_PAGE_IDS as readonly string[]).find((id) => allows(id, 'read')) ?? 'Dashboard'
-    const allowed = !license || allows(next, 'read') ? next : fallback
+    const fallback = (ACCESS_PAGE_IDS as readonly string[]).find((id) => hasPermission(id, 'read')) ?? 'Dashboard'
+    const allowed = !license || hasPermission(next, 'read') ? next : fallback
     setPage(allowed)
     setQuery('')
     setFilter('all')
@@ -425,6 +425,13 @@ export function LeadsGhrApp() {
     if (next === 'Dashboard' || next === 'Runs' || next === 'Exports' || next === 'Pipeline')
       await refreshCrawlHistory()
   }
+
+  useEffect(() => {
+    if (accessRoles === null || license?.state !== 'active') return
+    if (hasPermission(page, 'read')) return
+    const fallback = ACCESS_PAGE_IDS.find((id) => hasPermission(id, 'read'))
+    if (fallback && fallback !== page) void showPage(fallback)
+  }, [accessRoles, license, page])
 
   const visibleLeads = leads.filter(
     (lead) =>
@@ -449,7 +456,16 @@ export function LeadsGhrApp() {
         Checking your license...
       </div>
     )
-  if (license.state !== 'active') return <LicenseScreen view={license} onActivated={setLicense} />
+  if (license.state !== 'active')
+    return (
+      <LicenseScreen
+        view={license}
+        onActivated={async (next) => {
+          if (next.state === 'active') setAccessRoles(await loadSignedInRoles())
+          setLicense(next)
+        }}
+      />
+    )
   return (
     <div className="la-shell">
       <aside className="la-sidebar">
@@ -473,12 +489,12 @@ export function LeadsGhrApp() {
           {navigation
             .filter(({ label, text }) => {
               if (label === 'Email') {
-                if (!['Email Filtering', 'Email Validation', 'Email Spam Check', 'Email Templates'].some((child) => allows(child, 'read')))
+                if (!['Email Filtering', 'Email Validation', 'Email Spam Check', 'Email Templates'].some((child) => hasPermission(child, 'read')))
                   return false
               } else if (label === 'Settings') {
-                if (!['Preferences', 'License', 'Users', 'Pricing', 'Roles'].some((child) => allows(child, 'read')))
+                if (!['Preferences', 'License', 'Users', 'Pricing', 'Roles'].some((child) => hasPermission(child, 'read')))
                   return false
-              } else if (!allows(label, 'read')) return false
+              } else if (!hasPermission(label, 'read')) return false
               const query = navQuery.trim().toLowerCase()
               if (!query) return true
               if (label.toLowerCase().includes(query) || text?.toLowerCase().includes(query)) return true
@@ -494,7 +510,7 @@ export function LeadsGhrApp() {
                 if (
                   settingsChildren.some(
                     ([name, pageName]) =>
-                      (name.includes(query) || query.includes(name)) && allows(pageName, 'read'),
+                      (name.includes(query) || query.includes(name)) && hasPermission(pageName, 'read'),
                   )
                 )
                   return true
@@ -598,7 +614,7 @@ export function LeadsGhrApp() {
                         )
                           .filter(([child]) => {
                             if (child === 'License' && license.state === 'active' && license.local) return false
-                            return allows(child, 'read')
+                            return hasPermission(child, 'read')
                           })
                           .map(([child, childIcon]) => (
                             <button
@@ -631,7 +647,9 @@ export function LeadsGhrApp() {
                             ['Email Spam Check', 'emailSpamCheck'],
                             ['Email Templates', 'emailTemplates'],
                           ] as const
-                        ).map(([child, childIcon]) => (
+                        )
+                          .filter(([child]) => hasPermission(child, 'read'))
+                          .map(([child, childIcon]) => (
                           <button
                             key={child}
                             type="button"
@@ -656,7 +674,9 @@ export function LeadsGhrApp() {
             type="button"
             aria-label="Open profile"
             aria-current={page === 'Profile' ? 'page' : undefined}
-            onClick={() => void showPage('Profile')}
+            onClick={() => {
+              if (hasPermission('Profile', 'read')) void showPage('Profile')
+            }}
           >
             <div className="la-sidebar-avatar">
               <Avatar style={{ width: 28, height: 28 }} {...genConfig(avatarSeed)} />
@@ -670,6 +690,40 @@ export function LeadsGhrApp() {
               </small>
             </span>
           </button>
+          {license.state === 'active' && !license.local ? (
+            <button
+              className="la-sidebar-logout"
+              type="button"
+              aria-label="Log out"
+              title="Log out"
+              onClick={() => {
+                const logout = licenseBridge()?.logoutLicense
+                if (typeof logout !== 'function') return
+                void logout().then((next) => {
+                  setAccessRoles(null)
+                  setLicense(next)
+                })
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M9 7V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M13 12H3m0 0 3-3m-3 3 3 3"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>Log out</span>
+            </button>
+          ) : null}
         </div>
       </aside>
       <main className="la-main">
@@ -692,19 +746,19 @@ export function LeadsGhrApp() {
                     : undefined
           }
           action={
-            page === 'Pipeline' && allows('Pipeline', 'add') ? (
+            page === 'Pipeline' && hasPermission('Pipeline', 'add') ? (
               <Button type="button" onClick={() => openPipelineCreateRef.current?.()}>
                 <Icon name="add" size={16} /> Create pipeline
               </Button>
-            ) : page === 'New Search' && searchStep !== 'locations' && allows('New Search', 'add') ? (
+            ) : page === 'New Search' && searchStep !== 'locations' && hasPermission('New Search', 'add') ? (
               <Button type="button" onClick={() => openAddNicheRef.current?.()}>
                 <Icon name="add" size={16} /> Add custom niche
               </Button>
-            ) : page === 'Niche Library' && allows('Niche Library', 'add') ? (
+            ) : page === 'Niche Library' && hasPermission('Niche Library', 'add') ? (
               <Button type="button" onClick={() => openLibraryAddRef.current?.()}>
                 <Icon name="add" size={16} /> Add niche
               </Button>
-            ) : page === 'Crawl Results' && crawlExport && allows('New Search', 'add') ? (
+            ) : page === 'Crawl Results' && crawlExport && hasPermission('New Search', 'add') ? (
               <Button type="button" onClick={() => exportAgainRef.current?.()}>
                 <Icon name="exports" size={16} /> Export again
               </Button>
@@ -720,7 +774,9 @@ export function LeadsGhrApp() {
               <Button type="button" onClick={() => downloadScraperRef.current?.()}>
                 <Icon name="download" size={16} /> Download extension ZIP
               </Button>
-            ) : page === 'Zillow Scraper' && (zillowView === 'overview' || zillowOpen) ? (
+            ) : page === 'Zillow Scraper' &&
+              hasPermission('Zillow Scraper', 'add') &&
+              (zillowView === 'overview' || zillowOpen) ? (
               <Button type="button" onClick={() => zillowActionRef.current?.()}>
                 {zillowOpen ? (
                   <>
@@ -732,7 +788,7 @@ export function LeadsGhrApp() {
                   </>
                 )}
               </Button>
-            ) : page === 'Users' && allows('Users', 'add') ? (
+            ) : page === 'Users' && hasPermission('Users', 'add') ? (
               <Button
                 type="button"
                 disabled={
@@ -744,7 +800,7 @@ export function LeadsGhrApp() {
               >
                 <Icon name="add" size={16} /> Add user
               </Button>
-            ) : page === 'Roles' && allows('Roles', 'add') ? (
+            ) : page === 'Roles' && hasPermission('Roles', 'add') ? (
               <Button type="button" onClick={() => openRolesCreateRef.current?.()}>
                 <Icon name="add" size={16} /> Add role
               </Button>
@@ -804,19 +860,29 @@ export function LeadsGhrApp() {
               onViewChange={setZillowView}
             />
           ) : page === 'Email Templates' ? (
-            <EmailTemplatesPage />
+            <EmailTemplatesPage
+              canAdd={hasPermission('Email Templates', 'add')}
+              canUpdate={hasPermission('Email Templates', 'update')}
+              canDelete={hasPermission('Email Templates', 'delete')}
+            />
           ) : page === 'Email Tracking' ? (
             <EmailTrackingPage downloadRef={downloadTrackerRef} />
           ) : page === 'Niche Library' ? (
             <NicheLibraryPage
               useNicheKeywords={preferences.useNicheKeywords}
               addRef={openLibraryAddRef}
+              canAdd={hasPermission('Niche Library', 'add')}
+              canUpdate={hasPermission('Niche Library', 'update')}
+              canDelete={hasPermission('Niche Library', 'delete')}
               onStartSearch={() => void showPage('New Search')}
             />
           ) : page === 'Pipeline' ? (
             <PipelineOverviewPage
               runs={crawlRuns}
               createRef={openPipelineCreateRef}
+              canAdd={hasPermission('Pipeline', 'add')}
+              canUpdate={hasPermission('Pipeline', 'update')}
+              canDelete={hasPermission('Pipeline', 'delete')}
               onCreate={(draft, start) => {
                 setSearchOrigin('Pipeline')
                 setPipelineDraft(draft)
@@ -831,6 +897,7 @@ export function LeadsGhrApp() {
           ) : page === 'New Pipeline' || page === 'New Search' ? (
             <SearchSetupPage
               iconActions
+              canAdd={hasPermission(page === 'New Pipeline' ? 'Pipeline' : 'New Search', 'add')}
               pipelineMode={page === 'New Pipeline'}
               pipelineDraft={page === 'New Pipeline' ? pipelineDraft : null}
               addNicheRef={page === 'New Search' ? openAddNicheRef : undefined}
@@ -898,15 +965,18 @@ export function LeadsGhrApp() {
               runs={crawlRuns}
               exports={crawlExports}
               showExportHistory={page === 'Exports'}
+              canResume={hasPermission(page === 'Runs' ? 'Runs' : 'Exports', 'update')}
+              canExport={hasPermission('Exports', 'add')}
               onRefresh={refreshCrawlHistory}
               onResume={(id) => void resumeCrawl(id)}
             />
           ) : page === 'License' ? (
             <LicenseSettingsPage view={license} onChange={setLicense} />
           ) : page === 'Users' ? (
-            allows('Users', 'read') ? (
+            hasPermission('Users', 'read') ? (
               <UsersPage
                 createRef={openUsersCreateRef}
+                canDelete={hasPermission('Users', 'delete')}
                 roles={accessRoles}
                 seatLimit={
                   (signedInAccessRole()?.systemKey ??
@@ -922,16 +992,20 @@ export function LeadsGhrApp() {
               </p>
             )
           ) : page === 'Pricing' ? (
-            <PricingPage preferences={preferences} onChange={updatePreferences} />
+            <PricingPage
+              preferences={preferences}
+              canUpdate={hasPermission('Pricing', 'update')}
+              onChange={updatePreferences}
+            />
           ) : page === 'Roles' ? (
-            allows('Roles', 'read') ? (
+            hasPermission('Roles', 'read') ? (
               <RolesPage
                 roles={accessRoles}
                 loading={accessRoles === null}
                 loadError={accessError}
-                canAdd={allows('Roles', 'add')}
-                canUpdate={allows('Roles', 'update')}
-                canDelete={allows('Roles', 'delete')}
+                canAdd={hasPermission('Roles', 'add')}
+                canUpdate={hasPermission('Roles', 'update')}
+                canDelete={hasPermission('Roles', 'delete')}
                 createRef={openRolesCreateRef}
                 onRoles={setAccessRoles}
               />
@@ -943,6 +1017,7 @@ export function LeadsGhrApp() {
           ) : page === 'Profile' || page === 'Preferences' ? (
             <ProfilePage
               section={page === 'Profile' ? 'account' : 'preferences'}
+              canUpdate={hasPermission(page === 'Profile' ? 'Profile' : 'Preferences', 'update')}
               updateState={updateState}
               preferences={preferences}
               onPreferencesChange={updatePreferences}

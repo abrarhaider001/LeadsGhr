@@ -52,12 +52,18 @@ const stages = [
 export function PipelineOverviewPage({
   runs,
   createRef,
+  canAdd = true,
+  canUpdate = true,
+  canDelete = true,
   onCreate,
   onResume,
   onDelete,
 }: {
   runs: CrawlRunSummary[]
   createRef?: { current: (() => void) | null }
+  canAdd?: boolean
+  canUpdate?: boolean
+  canDelete?: boolean
   onCreate(draft: PipelineDraft, start: boolean): void
   onResume(id: string): void
   onDelete(id: string): void
@@ -89,7 +95,7 @@ export function PipelineOverviewPage({
   useEffect(() => {
     if (!createRef) return
     createRef.current = () => {
-      void openDrawer()
+      if (canAdd) void openDrawer()
     }
     return () => {
       createRef.current = null
@@ -189,7 +195,7 @@ export function PipelineOverviewPage({
                   )}
                 </span>
                 <span className="la-pipeline-row-actions">
-                  {run.status !== 'completed' && (
+                  {canUpdate && run.status !== 'completed' && (
                     <Button
                       type="button"
                       variant="secondary"
@@ -199,16 +205,18 @@ export function PipelineOverviewPage({
                       <Icon name="resume" size={16} /> Resume
                     </Button>
                   )}
-                  <button
-                    type="button"
-                    className="la-pipeline-delete-button"
-                    title="Delete pipeline"
-                    aria-label={`Delete ${run.name} pipeline`}
-                    disabled={run.status === 'running'}
-                    onClick={() => setPendingDelete(run)}
-                  >
-                    <MdOutlineDeleteOutline size={19} aria-hidden="true" />
-                  </button>
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      className="la-pipeline-delete-button"
+                      title="Delete pipeline"
+                      aria-label={`Delete ${run.name} pipeline`}
+                      disabled={run.status === 'running'}
+                      onClick={() => setPendingDelete(run)}
+                    >
+                      <MdOutlineDeleteOutline size={19} aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </span>
               </div>
             ))}

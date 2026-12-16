@@ -1383,7 +1383,8 @@ ol.la-extension-steps,
   }
   .la-brand-wordmark,
   .la-nav span,
-  .la-sidebar-footer span {
+  .la-sidebar-footer span,
+  .la-sidebar-logout span {
     display: none;
   }
   .la-brand-symbol {
@@ -1396,6 +1397,12 @@ ol.la-extension-steps,
   .la-sidebar-footer {
     justify-content: center;
     padding: var(--ui-space-2-5) 0 0;
+  }
+  .la-sidebar-logout {
+    justify-content: center;
+    width: auto;
+    margin-inline: auto;
+    padding: 0;
   }
 
 }
@@ -3425,6 +3432,31 @@ body {
 .la-sidebar-bottom {
   margin-top: auto;
 }
+.la-sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: calc(100% - var(--ui-space-2));
+  min-height: var(--ui-control-height-sm);
+  margin: var(--ui-space-1) var(--ui-space-1) var(--ui-space-2);
+  padding: 0 var(--ui-space-2-5);
+  border: 0;
+  border-radius: var(--ui-button-radius);
+  background: transparent;
+  color: var(--ui-color-text-secondary);
+  font: inherit;
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  cursor: pointer;
+}
+.la-sidebar-logout:hover {
+  background: var(--ui-color-primary-subtle);
+  color: var(--ui-color-text);
+}
+.la-sidebar-logout:focus-visible {
+  outline: var(--ui-focus-ring);
+  outline-offset: 2px;
+}
 .la-sidebar-profile {
   display: flex;
   align-items: center;
@@ -3950,6 +3982,10 @@ body {
 .la-library-detail {
   min-width: 0;
   padding: var(--ui-space-3-5);
+}
+.la-library-detail.is-readonly .la-library-add-term,
+.la-library-detail.is-readonly .la-library-term button {
+  display: none;
 }
 .la-library-categories,
 .la-library-list {
@@ -11223,9 +11259,130 @@ a {
   font-size: var(--ui-text-xs);
   font-weight: var(--ui-weight-semibold);
 }
+/* Skeleton shown until the local summary arrives. Blocks use surface tokens and a slow shimmer. */
+.la-dash-card:has(.la-dash-bone) {
+  padding-bottom: var(--ui-space-4-5);
+}
+.la-dash-bone {
+  display: block;
+  border-radius: var(--ui-radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--ui-color-surface-muted) 0%,
+    var(--ui-color-surface-hover) 45%,
+    var(--ui-color-surface-muted) 90%
+  );
+  background-size: 220% 100%;
+  animation: la-dash-shimmer 1.4s ease-in-out infinite;
+}
+.la-dash-bone-title {
+  width: 42%;
+  height: var(--ui-text-md);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-bone-sub {
+  width: 68%;
+  height: var(--ui-text-sm);
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-bone-chart {
+  height: 150px;
+  margin-bottom: var(--ui-space-4);
+  border-radius: var(--ui-radius-lg);
+}
+.la-dash-skel-tile {
+  cursor: default;
+  pointer-events: none;
+}
+.la-dash-bone-pill {
+  position: absolute;
+  top: var(--ui-space-5);
+  right: var(--ui-space-5);
+  width: 52px;
+  height: var(--ui-text-sm);
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-mark {
+  width: 46px;
+  height: 46px;
+  margin-bottom: var(--ui-space-2);
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-label {
+  width: 58%;
+  height: var(--ui-text-sm);
+}
+.la-dash-bone-num {
+  width: 46%;
+  height: var(--ui-text-4xl);
+  margin-top: var(--ui-space-1);
+}
+.la-dash-bone-hint {
+  width: 72%;
+  height: var(--ui-text-xs);
+  margin-top: var(--ui-space-1);
+}
+.la-dash-skel-heat {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+  gap: 3px;
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-skel-heat .la-dash-bone {
+  border-radius: var(--ui-radius-xs);
+}
+.la-dash-skel-state {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-bone-state,
+.la-dash-bone-count {
+  height: var(--ui-text-sm);
+}
+.la-dash-bone-bar {
+  height: 8px;
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-row {
+  height: var(--ui-space-8);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-skel-event {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-skel-event > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.la-dash-skel-event .la-dash-bone-label,
+.la-dash-skel-event .la-dash-bone-hint {
+  margin: 0;
+}
+@keyframes la-dash-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
 @media (max-width: 1200px) {
   .la-dash-two,
   .la-dash-bottom {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .la-dash-bone {
+    animation: none;
   }
 }
