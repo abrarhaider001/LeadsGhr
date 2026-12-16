@@ -1383,7 +1383,8 @@ ol.la-extension-steps,
   }
   .la-brand-wordmark,
   .la-nav span,
-  .la-sidebar-footer span {
+  .la-sidebar-footer span,
+  .la-sidebar-logout span {
     display: none;
   }
   .la-brand-symbol {
@@ -1396,6 +1397,12 @@ ol.la-extension-steps,
   .la-sidebar-footer {
     justify-content: center;
     padding: var(--ui-space-2-5) 0 0;
+  }
+  .la-sidebar-logout {
+    justify-content: center;
+    width: auto;
+    margin-inline: auto;
+    padding: 0;
   }
 
 }
@@ -3425,6 +3432,31 @@ body {
 .la-sidebar-bottom {
   margin-top: auto;
 }
+.la-sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  width: calc(100% - var(--ui-space-2));
+  min-height: var(--ui-control-height-sm);
+  margin: var(--ui-space-1) var(--ui-space-1) var(--ui-space-2);
+  padding: 0 var(--ui-space-2-5);
+  border: 0;
+  border-radius: var(--ui-button-radius);
+  background: transparent;
+  color: var(--ui-color-text-secondary);
+  font: inherit;
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  cursor: pointer;
+}
+.la-sidebar-logout:hover {
+  background: var(--ui-color-primary-subtle);
+  color: var(--ui-color-text);
+}
+.la-sidebar-logout:focus-visible {
+  outline: var(--ui-focus-ring);
+  outline-offset: 2px;
+}
 .la-sidebar-profile {
   display: flex;
   align-items: center;
@@ -3950,6 +3982,10 @@ body {
 .la-library-detail {
   min-width: 0;
   padding: var(--ui-space-3-5);
+}
+.la-library-detail.is-readonly .la-library-add-term,
+.la-library-detail.is-readonly .la-library-term button {
+  display: none;
 }
 .la-library-categories,
 .la-library-list {
@@ -8180,6 +8216,7 @@ a {
   min-height: 0;
   overflow: auto;
 }
+.la-content > .la-pricing,
 .la-content > .la-crawler,
 .la-content > .la-templates,
 .la-content > .la-records,
@@ -9016,9 +9053,83 @@ a {
 }
 
 /* Settings → Users (admin licenses only): listing on the page, Add user in the shared right panel. */
-.la-users {
+.la-users,
+.la-pricing,
+.la-roles {
   display: grid;
   gap: var(--ui-space-4);
+}
+.la-roles-drawer {
+  width: min(760px, 100vw);
+}
+.la-roles-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.la-roles-table th:nth-child(2),
+.la-roles-table td:nth-child(2),
+.la-roles-table th:nth-child(n + 3):nth-child(-n + 6),
+.la-roles-table td:nth-child(n + 3):nth-child(-n + 6) {
+  width: 7.5rem;
+}
+.la-roles-table th.la-roles-actions,
+.la-roles-table td.la-roles-actions {
+  width: 11.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.la-roles-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.la-roles-permissions {
+  overflow: auto;
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+}
+.la-roles-permissions table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.la-roles-permissions th,
+.la-roles-permissions td {
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-bottom: var(--ui-border);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+}
+.la-roles-permissions th.la-roles-flag,
+.la-roles-permissions td.la-roles-flag {
+  width: 5.5rem;
+  text-align: center;
+}
+.la-roles-permissions th label {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-1);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-roles-page {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.la-roles-permissions input {
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  accent-color: var(--ui-color-primary);
+}
+.la-roles-group th {
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .la-users .la-section-heading {
   align-items: center;
@@ -9068,11 +9179,322 @@ a {
 .la-users-copy:hover {
   background: var(--ui-color-surface-hover);
 }
-.la-users-message,
-.la-users-empty {
+.la-users-message {
   margin: 0;
   color: var(--ui-color-text-secondary);
   font-size: var(--ui-text-md);
+}
+.la-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--ui-space-4);
+}
+.la-pricing-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  min-width: 0;
+  padding: var(--ui-card-padding);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+.la-pricing-card.is-current {
+  border-color: var(--ui-color-primary);
+  background: var(--ui-color-primary-soft);
+  box-shadow: var(--ui-shadow-md);
+}
+.la-pricing-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-space-6);
+}
+.la-pricing-card h3 {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-current {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ui-space-6);
+  padding: 0 var(--ui-space-2);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-primary);
+  color: var(--ui-color-on-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-seats {
+  display: grid;
+  gap: var(--ui-space-1);
+  margin: 0;
+}
+.la-pricing-seats span {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.la-pricing-seats strong {
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-4xl);
+  font-weight: var(--ui-weight-semibold);
+  line-height: 1;
+}
+.la-pricing-summary {
+  margin: 0;
+  min-height: calc(var(--ui-text-sm) * 2.8);
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+  line-height: 1.4;
+}
+.la-pricing-card ul {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.la-pricing-card li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-2);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  line-height: 1.4;
+}
+.la-pricing-check {
+  flex: none;
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  margin-top: var(--ui-space-0-5);
+  color: var(--ui-color-primary);
+}
+.la-pricing-card .la-button {
+  width: 100%;
+  margin-top: auto;
+}
+.la-pricing-card.is-current .la-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.la-pricing-seats-field {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+.la-pricing-seats-field input {
+  width: 100%;
+}
+.la-content > .la-pricing {
+  flex: 1 0 auto;
+  min-height: auto;
+}
+.la-pricing-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: var(--ui-space-4);
+  flex: 0 0 auto;
+  align-items: stretch;
+}
+.la-pricing-grid {
+  flex: 0 0 auto;
+}
+.la-pricing-included,
+.la-pricing-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-4);
+  min-width: 0;
+  padding: var(--ui-card-padding);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-color-surface);
+}
+.la-pricing-included {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.la-pricing-included > h3,
+.la-pricing-compare > h3 {
+  margin: 0;
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+/* Same tiles as the extension pages, in a mosaic that fits beside the seat table. */
+.la-pricing-bento.la-bento {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: auto;
+  grid-template-areas:
+    "desk mail track"
+    "desk scrape zillow";
+  gap: var(--ui-space-3);
+}
+.la-pricing-bento .is-desk { grid-area: desk; }
+.la-pricing-bento .is-desk.is-brand {
+  color: var(--ui-on-primary);
+  background:
+    radial-gradient(80% 55% at 0% 0%, color-mix(in srgb, var(--ui-brand-accent) 48%, transparent), transparent 64%),
+    radial-gradient(90% 75% at 100% 115%, color-mix(in srgb, var(--ui-brand-primary) 72%, transparent), transparent 60%),
+    var(--ui-overlay-ink);
+}
+[data-theme='dark'] .la-pricing-bento .is-desk.is-brand {
+  color: var(--ui-brand-ink);
+  background:
+    radial-gradient(75% 60% at 12% 0%, color-mix(in srgb, var(--ui-brand-primary) 46%, transparent), transparent 62%),
+    radial-gradient(80% 70% at 100% 110%, color-mix(in srgb, var(--ui-brand-accent) 28%, transparent), transparent 64%),
+    var(--ui-canvas);
+}
+.la-pricing-bento .is-desk.is-brand p {
+  color: color-mix(in srgb, currentColor 78%, transparent);
+}
+.la-pricing-bento .is-desk.is-brand::before,
+.la-pricing-bento .is-desk.is-brand::after {
+  z-index: 0;
+  border-radius: var(--ui-radius-full);
+  transform: none;
+  pointer-events: none;
+}
+.la-pricing-bento .is-desk.is-brand::before {
+  inset: auto -20% -48% 8%;
+  width: 110%;
+  height: 90%;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--ui-brand-primary) 55%, transparent), transparent 68%);
+}
+.la-pricing-bento .is-desk.is-brand::after {
+  content: "";
+  position: absolute;
+  inset: -28% auto auto -20%;
+  width: 78%;
+  height: 62%;
+  background: radial-gradient(circle at 40% 45%, color-mix(in srgb, var(--ui-brand-tint) 42%, transparent), transparent 70%);
+}
+.la-pricing-bento .is-desk .la-bento-art,
+.la-pricing-bento .is-desk .la-bento-copy {
+  z-index: 1;
+}
+.la-pricing-bento .is-mail { grid-area: mail; }
+.la-pricing-bento .is-track { grid-area: track; }
+.la-pricing-bento .is-scrape { grid-area: scrape; }
+.la-pricing-bento .is-zillow { grid-area: zillow; }
+.la-pricing-bento .la-bento-tile {
+  padding: var(--ui-space-4);
+  border-radius: var(--ui-radius-2xl);
+}
+.la-pricing-bento .la-bento-art {
+  min-height: 92px;
+  margin: calc(var(--ui-space-4) * -1) calc(var(--ui-space-4) * -1) var(--ui-space-3);
+}
+.la-pricing-bento .is-desk .la-bento-art,
+.la-pricing-bento .is-track .la-bento-art {
+  min-height: 132px;
+}
+.la-pricing-bento .la-bento-copy {
+  max-width: none;
+}
+.la-pricing-bento .la-bento-copy h3 {
+  font-size: var(--ui-text-md);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: 0;
+}
+.la-pricing-bento .is-desk .la-bento-copy h3 {
+  font-size: var(--ui-text-xl);
+}
+.la-pricing-bento .la-bento-copy p {
+  font-size: var(--ui-text-xs);
+  line-height: 1.45;
+}
+.la-pricing-bento .la-bento-toast {
+  top: var(--ui-space-4);
+  left: var(--ui-space-4);
+  min-width: 0;
+  max-width: calc(100% - var(--ui-space-8));
+}
+.la-pricing-bento .is-desk .la-bento-toast {
+  top: var(--ui-space-6);
+  transform: rotate(-2deg);
+}
+.la-pricing-bento .la-bento-pill {
+  top: var(--ui-space-4);
+  left: var(--ui-space-4);
+  padding: var(--ui-space-1-5) var(--ui-space-3);
+  font-size: var(--ui-text-xs);
+}
+.la-pricing-bento .la-pricing-float-b {
+  top: var(--ui-space-12);
+  left: var(--ui-space-8);
+}
+.la-pricing-bento .la-pricing-zillow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1-5);
+}
+.la-pricing-compare {
+  height: 100%;
+}
+.la-pricing-compare > p {
+  margin: 0;
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.la-pricing-compare table {
+  width: 100%;
+  height: 100%;
+  flex: 1 1 auto;
+  border-collapse: collapse;
+}
+.la-pricing-compare tbody tr {
+  height: 25%;
+}
+.la-pricing-compare th,
+.la-pricing-compare td {
+  padding: var(--ui-space-4) var(--ui-space-3);
+  border-bottom: var(--ui-border);
+  color: var(--ui-color-text);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+}
+.la-pricing-compare thead th {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.la-pricing-compare tbody th {
+  font-weight: var(--ui-weight-semibold);
+}
+.la-pricing-compare tr.is-current th,
+.la-pricing-compare tr.is-current td {
+  background: var(--ui-color-primary-soft);
+  color: var(--ui-color-text);
+}
+@media (max-width: 1100px) {
+  .la-pricing-grid,
+  .la-pricing-lower {
+    grid-template-columns: 1fr 1fr;
+  }
+  .la-pricing-bento.la-bento {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "desk desk"
+      "mail track"
+      "scrape zillow";
+  }
+}
+@media (max-width: 700px) {
+  .la-pricing-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .la-users-error {
   margin: 0;
@@ -10837,9 +11259,130 @@ a {
   font-size: var(--ui-text-xs);
   font-weight: var(--ui-weight-semibold);
 }
+/* Skeleton shown until the local summary arrives. Blocks use surface tokens and a slow shimmer. */
+.la-dash-card:has(.la-dash-bone) {
+  padding-bottom: var(--ui-space-4-5);
+}
+.la-dash-bone {
+  display: block;
+  border-radius: var(--ui-radius-md);
+  background: linear-gradient(
+    90deg,
+    var(--ui-color-surface-muted) 0%,
+    var(--ui-color-surface-hover) 45%,
+    var(--ui-color-surface-muted) 90%
+  );
+  background-size: 220% 100%;
+  animation: la-dash-shimmer 1.4s ease-in-out infinite;
+}
+.la-dash-bone-title {
+  width: 42%;
+  height: var(--ui-text-md);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-bone-sub {
+  width: 68%;
+  height: var(--ui-text-sm);
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-bone-chart {
+  height: 150px;
+  margin-bottom: var(--ui-space-4);
+  border-radius: var(--ui-radius-lg);
+}
+.la-dash-skel-tile {
+  cursor: default;
+  pointer-events: none;
+}
+.la-dash-bone-pill {
+  position: absolute;
+  top: var(--ui-space-5);
+  right: var(--ui-space-5);
+  width: 52px;
+  height: var(--ui-text-sm);
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-mark {
+  width: 46px;
+  height: 46px;
+  margin-bottom: var(--ui-space-2);
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-label {
+  width: 58%;
+  height: var(--ui-text-sm);
+}
+.la-dash-bone-num {
+  width: 46%;
+  height: var(--ui-text-4xl);
+  margin-top: var(--ui-space-1);
+}
+.la-dash-bone-hint {
+  width: 72%;
+  height: var(--ui-text-xs);
+  margin-top: var(--ui-space-1);
+}
+.la-dash-skel-heat {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+  gap: 3px;
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-skel-heat .la-dash-bone {
+  border-radius: var(--ui-radius-xs);
+}
+.la-dash-skel-state {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-bone-state,
+.la-dash-bone-count {
+  height: var(--ui-text-sm);
+}
+.la-dash-bone-bar {
+  height: 8px;
+  border-radius: var(--ui-radius-full);
+}
+.la-dash-bone-row {
+  height: var(--ui-space-8);
+  margin-bottom: var(--ui-space-3);
+}
+.la-dash-skel-event {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-4);
+}
+.la-dash-skel-event > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.la-dash-skel-event .la-dash-bone-label,
+.la-dash-skel-event .la-dash-bone-hint {
+  margin: 0;
+}
+@keyframes la-dash-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
 @media (max-width: 1200px) {
   .la-dash-two,
   .la-dash-bottom {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .la-dash-bone {
+    animation: none;
   }
 }

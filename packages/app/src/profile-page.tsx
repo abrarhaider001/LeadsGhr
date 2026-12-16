@@ -487,6 +487,8 @@ type PreferenceKey = Exclude<
   | 'zillowProfilePauseSec'
   | 'zillowProfileWorkers'
   | 'zillowProfileMode'
+  | 'organizationPlan'
+  | 'organizationSeatLimit'
 >
 
 const emailVerifyCheckOptions: { key: EmailVerifyCheckKey; title: string; detail: string }[] = [
@@ -1360,6 +1362,7 @@ export function ProfilePage({
   account,
   onAccountChange,
   identityFromLicense = false,
+  canUpdate = true,
   avatarSeed,
   onRegenerateAvatar,
 }: {
@@ -1373,6 +1376,8 @@ export function ProfilePage({
   onAccountChange(next: LocalAccount): void
   /** Name and email come from the active license key and cannot be edited here. */
   identityFromLicense?: boolean
+  /** Save profile and preference changes. Read still shows the page. */
+  canUpdate?: boolean
   avatarSeed: string
   onRegenerateAvatar(): void
 }) {
@@ -1382,7 +1387,15 @@ export function ProfilePage({
   useEffect(() => {
     setDraft(account)
   }, [account])
+  function changePreferences(next: DesktopPreferences) {
+    if (!canUpdate) return
+    onPreferencesChange(next)
+  }
   function saveAccount(event: React.FormEvent) {
+    if (!canUpdate) {
+      event.preventDefault()
+      return
+    }
     event.preventDefault()
     if (identityFromLicense) return
     const next = {
@@ -1421,7 +1434,7 @@ export function ProfilePage({
               type="checkbox"
               checked={preferences[option.key]}
               onChange={(event) =>
-                onPreferencesChange({
+                changePreferences({
                   ...preferences,
                   [option.key]: event.target.checked,
                 })
@@ -1495,7 +1508,7 @@ export function ProfilePage({
               {!identityFromLicense ? (
                 <div className="la-account-actions">
                   <span role="status">{accountMessage}</span>
-                  <button type="submit">Save profile</button>
+                  <button type="submit" disabled={!canUpdate}>Save profile</button>
                 </div>
               ) : null}
             </form>
@@ -1602,7 +1615,7 @@ export function ProfilePage({
                               name="theme"
                               checked={preferences.theme === option.value}
                               onChange={() =>
-                                onPreferencesChange({ ...preferences, theme: option.value })
+                                changePreferences({ ...preferences, theme: option.value })
                               }
                             />
                             <span>
@@ -1618,13 +1631,13 @@ export function ProfilePage({
                 {preferenceCategory === 'Appearance' && (
                   <FontSizeSetting
                     value={preferences.fontSize}
-                    onChange={(fontSize) => onPreferencesChange({ ...preferences, fontSize })}
+                    onChange={(fontSize) => changePreferences({ ...preferences, fontSize })}
                   />
                 )}
                 {preferenceCategory === 'Appearance' && (
                   <DisplaySizeSetting
                     value={preferences.displaySize}
-                    onChange={(displaySize) => onPreferencesChange({ ...preferences, displaySize })}
+                    onChange={(displaySize) => changePreferences({ ...preferences, displaySize })}
                   />
                 )}
                 {preferenceCategory === 'Crawler' && (
@@ -1644,7 +1657,7 @@ export function ProfilePage({
                           name="crawler-email-source"
                           checked={preferences.crawlerEmailSource === 'leadsghr'}
                           onChange={() =>
-                            onPreferencesChange({ ...preferences, crawlerEmailSource: 'leadsghr' })
+                            changePreferences({ ...preferences, crawlerEmailSource: 'leadsghr' })
                           }
                         />
                       </label>
@@ -1662,7 +1675,7 @@ export function ProfilePage({
                           name="crawler-email-source"
                           checked={preferences.crawlerEmailSource === 'email-hunter'}
                           onChange={() =>
-                            onPreferencesChange({
+                            changePreferences({
                               ...preferences,
                               crawlerEmailSource: 'email-hunter',
                             })
@@ -1695,7 +1708,7 @@ export function ProfilePage({
                           name="crawler-fetch-method"
                           checked={preferences.crawlerFetchMethod === 'browser'}
                           onChange={() =>
-                            onPreferencesChange({ ...preferences, crawlerFetchMethod: 'browser' })
+                            changePreferences({ ...preferences, crawlerFetchMethod: 'browser' })
                           }
                         />
                       </label>
@@ -1712,7 +1725,7 @@ export function ProfilePage({
                           name="crawler-fetch-method"
                           checked={preferences.crawlerFetchMethod === 'http'}
                           onChange={() =>
-                            onPreferencesChange({ ...preferences, crawlerFetchMethod: 'http' })
+                            changePreferences({ ...preferences, crawlerFetchMethod: 'http' })
                           }
                         />
                       </label>
@@ -1743,7 +1756,7 @@ export function ProfilePage({
                           onChange={(event) => {
                             const value = Number(event.currentTarget.value)
                             if (Number.isInteger(value) && value >= 1 && value <= 8)
-                              onPreferencesChange({ ...preferences, crawlerConcurrentPages: value })
+                              changePreferences({ ...preferences, crawlerConcurrentPages: value })
                           }}
                           aria-label="Concurrent pages"
                         />
@@ -1771,7 +1784,7 @@ export function ProfilePage({
                             type="checkbox"
                             checked={preferences[option.key]}
                             onChange={(event) =>
-                              onPreferencesChange(
+                              changePreferences(
                                 applyEmailVerifyChecksToPreferences(preferences, {
                                   [option.key]: event.target.checked,
                                 }),
@@ -1807,7 +1820,7 @@ export function ProfilePage({
                           value={preferences.emailVerifyMailFrom}
                           maxLength={254}
                           onChange={(event) =>
-                            onPreferencesChange({
+                            changePreferences({
                               ...preferences,
                               emailVerifyMailFrom: event.currentTarget.value,
                             })
@@ -1825,7 +1838,7 @@ export function ProfilePage({
                           value={preferences.emailVerifyEhlo}
                           maxLength={255}
                           onChange={(event) =>
-                            onPreferencesChange({
+                            changePreferences({
                               ...preferences,
                               emailVerifyEhlo: event.currentTarget.value,
                             })
@@ -1860,7 +1873,7 @@ export function ProfilePage({
                           onChange={(event) => {
                             const value = Number(event.currentTarget.value)
                             if (Number.isInteger(value) && value >= 1 && value <= 40)
-                              onPreferencesChange({ ...preferences, emailVerifyPerSession: value })
+                              changePreferences({ ...preferences, emailVerifyPerSession: value })
                           }}
                           aria-label="Email validation recipients per session"
                         />
@@ -1879,7 +1892,7 @@ export function ProfilePage({
                           onChange={(event) => {
                             const value = Number(event.currentTarget.value)
                             if (Number.isInteger(value) && value >= 0 && value <= 5000)
-                              onPreferencesChange({ ...preferences, emailVerifyPaceMs: value })
+                              changePreferences({ ...preferences, emailVerifyPaceMs: value })
                           }}
                           aria-label="Email validation pace milliseconds"
                         />
@@ -1892,11 +1905,11 @@ export function ProfilePage({
                   .filter((group) => groupCategory(group.title) === preferenceCategory && !LAST_GROUPS.includes(group.title))
                   .map(renderGroup)}
                 {preferenceCategory === 'Search' && (
-                  <SearchTimingSettings preferences={preferences} onChange={onPreferencesChange} />
+                  <SearchTimingSettings preferences={preferences} onChange={changePreferences} />
                 )}
                 {preferenceCategory === 'Zillow' && <PythonSettings />}
                 {preferenceCategory === 'Zillow' && (
-                  <ZillowTimingSettings preferences={preferences} onChange={onPreferencesChange} />
+                  <ZillowTimingSettings preferences={preferences} onChange={changePreferences} />
                 )}
                 {groups
                   .filter((group) => groupCategory(group.title) === preferenceCategory && LAST_GROUPS.includes(group.title))

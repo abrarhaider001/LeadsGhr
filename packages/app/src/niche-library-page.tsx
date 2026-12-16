@@ -27,10 +27,16 @@ export function NicheLibraryPage({
   onStartSearch,
   useNicheKeywords,
   addRef,
+  canAdd = true,
+  canUpdate = true,
+  canDelete = true,
 }: {
   onStartSearch(): void
   useNicheKeywords: boolean
   addRef?: { current: (() => void) | null }
+  canAdd?: boolean
+  canUpdate?: boolean
+  canDelete?: boolean
 }) {
   const [criteria, setCriteria] = useState<SearchCriteria>(empty)
   const [ready, setReady] = useState(false)
@@ -45,7 +51,9 @@ export function NicheLibraryPage({
   const [pendingNiche, setPendingNiche] = useState<string | null>(null)
   useEffect(() => {
     if (!addRef) return
-    addRef.current = () => setShowAdd(true)
+    addRef.current = () => {
+      if (canAdd) setShowAdd(true)
+    }
     return () => {
       addRef.current = null
     }
@@ -103,6 +111,7 @@ export function NicheLibraryPage({
   const changed = Boolean(criteria.nicheKeywordEdits[active])
 
   function addCustom() {
+    if (!canAdd) return
     const entries = uniqueTerms(customDraft.split(/[,\r\n]+/).map((value) => value.trim())).filter(
       (value) => value.length <= 120,
     )
@@ -132,6 +141,7 @@ export function NicheLibraryPage({
     setMessage(`${added.length} niche${added.length === 1 ? '' : 's'} added and selected.`)
   }
   function removeCustom() {
+    if (!canDelete) return
     if (!criteria.customNiches.includes(active)) return
     setCriteria((current) => {
       const edits = { ...current.nicheKeywordEdits }
@@ -148,6 +158,7 @@ export function NicheLibraryPage({
     setMessage('Custom niche removed.')
   }
   function addTerm(kind: 'keyword' | 'negative') {
+    if (!canUpdate) return
     const draft = kind === 'keyword' ? termDraft : negativeDraft
     const entries = uniqueTerms(draft.split(/[,\r\n]+/))
     if (!entries.length || entries.some((value) => value.length > 120)) {
@@ -238,7 +249,7 @@ export function NicheLibraryPage({
           {!visibleNames.length && <p className="la-library-empty">No niches match this filter.</p>}
         </section>
         {visibleNames.length > 0 ? (
-          <section className="la-library-detail">
+          <section className={canUpdate ? 'la-library-detail' : 'la-library-detail is-readonly'}>
             <div className="la-library-detail-heading">
               <div>
                 <small>{pack.category}</small>
@@ -379,7 +390,7 @@ export function NicheLibraryPage({
               </div>
             </div>
             <div className="la-library-detail-actions">
-              {changed && (
+              {canUpdate && changed && (
                 <button
                   type="button"
                   onClick={() =>
@@ -393,7 +404,7 @@ export function NicheLibraryPage({
                   Reset pack edits
                 </button>
               )}
-              {criteria.customNiches.includes(active) && (
+              {canDelete && criteria.customNiches.includes(active) && (
                 <button type="button" onClick={() => setPendingNiche(active)}>
                   Delete custom niche
                 </button>
