@@ -809,7 +809,7 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `scripts/local-mode.mjs` reads `LEADSGHR_MODE` when an extension is built. Each `vite.config.ts` defines `__LEADSGHR_LOCAL_MODE__`.
    - In local mode the packaging scripts (`scripts/package-*.ps1`) write the ZIP to a temporary file and update only `C:\LeadsGhr\extensions`, never the ZIPs committed in the repository.
 8. **Owner commands (Supabase SQL editor)**
-   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', '<access-role-id>');` creates a key for that role. `0011_license_key_access_role.sql` stores the role id on the key and uses it when generating the key.
+   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', '<access-role-id>');` creates a key for that role. `0011_license_key_access_role.sql` stores the role id on the key and uses it when generating the key. `0010_license_overview_access_role.sql` builds the older overview only while `user_access_roles` and `license_keys.role` still exist. After `0011` has already removed them, `0010` leaves the current view in place so a later deploy can record it.
    - `update public.license_keys set access_role_id = '44444444-4444-4444-8444-444444444444' where lower(email) = 'you@example.com';` assigns the Admin role.
    - `select * from public.license_overview;` lists every key, its role name, and where it is used.
    - `select public.reset_license_product('<key>', 'mailer');` frees one product slot, for example after a PC is reinstalled.
