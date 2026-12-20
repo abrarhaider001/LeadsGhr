@@ -204,6 +204,56 @@ test('Zillow agent profiles are read from their summary block', async () => {
   assert.equal(empty.phone, '')
 })
 
+test('a Zillow location past 375 agents continues in narrower directory searches', async () => {
+  const {
+    ZILLOW_LANGUAGES,
+    ZILLOW_PRICE_BANDS,
+    ZILLOW_SEARCH_CAP,
+    zillowDirectoryPageUrl,
+    zillowDirectorySliceKey,
+    zillowFollowUpUrls,
+    zillowListedAgents,
+    zillowNameTokens,
+    zillowSearchHitCap,
+  } = await import('../src/zillow')
+  const base = 'https://www.zillow.com/professionals/real-estate-agent-reviews/montgomery-al/'
+  assert.equal(ZILLOW_SEARCH_CAP, 375)
+  assert.equal(zillowListedAgents('1,942 agents found'), 1942)
+  assert.equal(zillowListedAgents('1 agent found'), 1)
+  assert.equal(zillowListedAgents('Sorry, we could not find anyone'), null)
+  // 25 pages is Zillow's last page. A shorter list, or a full 375, is not a reason to search again.
+  assert.equal(zillowSearchHitCap(25, 1942), true)
+  assert.equal(zillowSearchHitCap(25, null), true)
+  assert.equal(zillowSearchHitCap(25, 375), false)
+  assert.equal(zillowSearchHitCap(22, 326), false)
+  assert.deepEqual(zillowNameTokens('Chondra A. Perdue'), ['chondra', 'perdue'])
+  assert.deepEqual(zillowNameTokens('Berkshire Hathaway HomeServices Showcase Properties'), ['berkshire', 'hathaway', 'showcase'])
+  assert.equal(zillowDirectoryPageUrl(base, 1), base)
+  assert.equal(zillowDirectoryPageUrl(base, 2), `${base}?page=2`)
+  const smithPage = new URL(zillowDirectoryPageUrl(`${base}?name=smith`, 3))
+  assert.equal(smithPage.searchParams.get('name'), 'smith')
+  assert.equal(smithPage.searchParams.get('page'), '3')
+
+  const already = new Set([zillowDirectorySliceKey(base)])
+  const follow = zillowFollowUpUrls(base, base, true, ['Towannah Smith', 'The Realty Team'], already)
+  const names = follow.filter((url) => new URL(url).searchParams.get('name') && !new URL(url).searchParams.get('specialties') && !new URL(url).searchParams.get('priceRange'))
+  assert.deepEqual(names.map((url) => new URL(url).searchParams.get('name')).sort(), ['smith', 'towannah'])
+  assert.equal(follow.filter((url) => new URL(url).searchParams.get('specialties') === 'luxury-homes' && !new URL(url).searchParams.get('name')).length, 1)
+  assert.equal(follow.filter((url) => new URL(url).searchParams.has('languages')).length, ZILLOW_LANGUAGES.length)
+  assert.equal(follow.filter((url) => new URL(url).searchParams.has('priceRange') && !new URL(url).searchParams.get('name')).length, ZILLOW_PRICE_BANDS.length)
+  for (const url of follow) assert.equal(zillowDirectorySliceKey(url), url)
+  // The same name is not queued twice, and a list that fits in 25 pages does not add price or specialty searches.
+  const again = zillowFollowUpUrls(base, base, false, ['Towannah Smith'], new Set([...already, ...names]))
+  assert.equal(again.length, 0)
+
+  const smith = names.find((url) => new URL(url).searchParams.get('name') === 'smith')!
+  const split = zillowFollowUpUrls(base, smith, true, ['Garrett Smith'], new Set([...already, ...follow]))
+  assert.ok(split.some((url) => new URL(url).searchParams.get('name') === 'garrett' && !new URL(url).searchParams.get('priceRange')))
+  assert.ok(split.some((url) => new URL(url).searchParams.get('name') === 'smith' && new URL(url).searchParams.get('specialties') === 'luxury-homes'))
+  assert.ok(split.some((url) => new URL(url).searchParams.get('name') === 'smith' && new URL(url).searchParams.get('priceRange') === '1000000,500000000'))
+  assert.equal(split.filter((url) => new URL(url).searchParams.get('name') === 'smith' && !new URL(url).searchParams.get('specialties') && !new URL(url).searchParams.get('priceRange')).length, 0)
+})
+
 test('Removed Zillow profile options are read as their nearest current option', async () => {
   const { upgradeZillowProfileMode } = await import('../src/zillow')
   const { desktopPreferencesSchema, defaultDesktopPreferences } = await import('../src/index')
