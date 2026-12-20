@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   getLicenseStatus: (force?: boolean) =>
     ipcRenderer.invoke('leadsghr:license:status', force === true),
   activateLicense: (key: string) => ipcRenderer.invoke('leadsghr:license:activate', key),
+  logoutLicense: () => ipcRenderer.invoke('leadsghr:license:logout'),
   copyLicenseKey: () => ipcRenderer.invoke('leadsghr:license:copy') as Promise<boolean>,
   listLicenseUsers: () => ipcRenderer.invoke('leadsghr:license:users:list'),
   createLicenseUser: (input: unknown) => ipcRenderer.invoke('leadsghr:license:users:create', input),
@@ -161,4 +162,7 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   saveEmailTemplate: (input: unknown) =>
     ipcRenderer.invoke('leadsghr:email-templates:save', emailTemplateDraftSchema.parse(input)),
   deleteEmailTemplate: (id: unknown) => ipcRenderer.invoke('leadsghr:email-templates:delete', id),
+  listAccessRoles: () => ipcRenderer.invoke('leadsghr:access:roles:list'),
+  saveAccessRole: (input: unknown) => ipcRenderer.invoke('leadsghr:access:roles:save', input),
+  deleteAccessRole: (id: string) => ipcRenderer.invoke('leadsghr:access:roles:delete', id),
 })

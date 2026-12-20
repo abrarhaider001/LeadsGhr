@@ -633,7 +633,7 @@ Rule 5 of AGENTS.md normally means LeadsGhr obeys every site's `robots.txt`. The
    - opens the location's address in a new tab of the page's window,
    - waits about 8 seconds (`SETTLE_MS`), then reads the page (again every 3 seconds, up to 4 tries, if still loading) by injecting a reader with `chrome.scripting.executeScript`,
    - classifies the page with `classifyZillowResultsPage`: `check` (press & hold, captcha, access denied, unusual traffic), `none` ("couldn't find anyone"), `agents`, or `unknown`,
-   - for `agents`: reads the cards with `parseZillowAgentCard` (name, brokerage, team or single agent, rating, reviews, price range, sales in the last 12 months, sales in that location; the "Connect with a local agent" advert is skipped), saves at once, scrolls until Zillow's page numbers are visible, and if **Next page** is not disabled waits the **Pause between results pages** and opens `?page=N` by address (at most 100 pages),
+   - for `agents`: reads the cards with `parseZillowAgentCard` (name, brokerage, team or single agent, rating, reviews, price range, sales in the last 12 months, sales in that location; the "Connect with a local agent" advert is skipped), saves at once, scrolls until Zillow's page numbers are visible, and if **Next page** is not disabled waits the **Pause between results pages** and opens `?page=N` by address. One search stops at 25 pages (Zillow repeats page 25, so 375 agents). When the full list says more were found, `zillowFollowUpUrls` continues that location with public name, price, specialty, and language searches and merges the new agents into the same result,
    - optionally reads agent profiles in the same tab (mode "In the extension, after each page"; see next section),
    - closes the tab, waits the **Pause between locations**, and moves on.
    - Each pause varies at random by up to a quarter either way, never below its lowest value (`zillowPauseMs`).
@@ -777,7 +777,7 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
      - Both tables have row-level security with no policies, and access is revoked from `anon` and `authenticated`. Only the Edge Function (service role) and the owner in the SQL editor can read them.
      - It also adds the functions `normalize_license_key`, `create_license_key`, `reset_license_product`, and `revoke_license_key`, and the view `license_overview`, all locked to the owner.
    - `0006_license_key_32.sql` changes key generation. It hashes the name, email, creation time, and a random UUID with SHA-256, and each of the 32 bytes picks one character from a 64-character alphabet with no look-alikes or quotes (`ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*?`). It loops until the key has a capital letter, a small letter, a digit, and a special character, and is unique. The format check accepts both the 32-character format and the old 64-character hex format.
-   - `0007_id_columns.sql` gives `license_activations` an `id` primary key, enforces one activation per key and product with `unique (license_id, product)`, and adds a unique `id` to `user_profile`. The migration can be run more than once safely.
+   - `0007_id_columns.sql` gives `license_activations` an `id` primary key and enforces one activation per key and product with `unique (license_id, product)`. It also added a unique `id` to `user_profile`. `0012_drop_user_profile.sql` removes that table: sign-up profiles are not used, and name, email, and role live on `license_keys`.
    - `0008_license_roles.sql` adds `role` (`admin` | `user`, default `user`) to `license_keys`, updates `create_license_key` to take an optional role, refreshes `license_overview`, and grants `create_license_key` to `service_role` so the Edge Function can create users for admins.
 3. **Edge Function: `supabase/functions/license/index.ts`**
    - It validates the request: the action, a product from `PRODUCTS`, and an installation ID of 16 to 100 safe characters.
@@ -799,7 +799,7 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `localMode()` returns false whenever `app.isPackaged`. Otherwise it reads `LEADSGHR_MODE` from the environment or from the repository's `.env`.
 5. **Desktop UI: `packages/app/src/license-page.tsx` and `packages/app/src/users-page.tsx`**
    - `loadLicense`, `LicenseScreen`, and `LicenseSettingsPage` live in `license-page.tsx`; `UsersPage` is the admin Users screen.
-   - `packages/app/src/leads-ghr-app.tsx` starts the license check while the splash screen is showing. After the splash it shows "Checking your license..." until the answer arrives, then shows `LicenseScreen` until the state is `active`.
+   - `packages/app/src/leads-ghr-app.tsx` starts the license check while the splash screen is showing. After the splash it shows "Checking your license..." until the key and that key's role are both loaded, then opens the app. There is no separate permissions screen. `LicenseScreen` stays up until the role for the entered key is loaded. **Log out** in the sidebar deletes `license.bin` and returns to the license screen. The installation id is kept, so the same key can be entered again on this computer.
    - The **License** menu item is hidden when `license.local` is true. **Users** appears only when `license.role === 'admin'` (including local mode, which is treated as admin for UI testing; creating users still needs a real admin key).
 6. **Extensions: `packages/license/src/extension.tsx`**
    - The record is kept in `chrome.storage.local`, encrypted with AES-GCM using a random 256-bit key that is also stored there. This is an allowed exception to the extension-data rule, because entering the key again recreates the record.
@@ -809,9 +809,9 @@ Evidence comes from the code on `feature/zillow-scraper` at commit `530c43e` (30
    - `scripts/local-mode.mjs` reads `LEADSGHR_MODE` when an extension is built. Each `vite.config.ts` defines `__LEADSGHR_LOCAL_MODE__`.
    - In local mode the packaging scripts (`scripts/package-*.ps1`) write the ZIP to a temporary file and update only `C:\LeadsGhr\extensions`, never the ZIPs committed in the repository.
 8. **Owner commands (Supabase SQL editor)**
-   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', 'admin');` creates an admin key (omit the role or pass `'user'` for a normal user).
-   - `update public.license_keys set role = 'admin' where lower(email) = 'you@example.com';` promotes an existing key.
-   - `select * from public.license_overview;` lists every key, role, and where it is used.
+   - `select public.create_license_key('Name', 'email@example.com', '2026-12-31', '<access-role-id>');` creates a key for that role. `0011_license_key_access_role.sql` stores the role id on the key and uses it when generating the key. `0010_license_overview_access_role.sql` builds the older overview only while `user_access_roles` and `license_keys.role` still exist. After `0011` has already removed them, `0010` leaves the current view in place so a later deploy can record it.
+   - `update public.license_keys set access_role_id = '44444444-4444-4444-8444-444444444444' where lower(email) = 'you@example.com';` assigns the Admin role.
+   - `select * from public.license_overview;` lists every key, its role name, and where it is used.
    - `select public.reset_license_product('<key>', 'mailer');` frees one product slot, for example after a PC is reinstalled.
    - `select public.revoke_license_key('<key>');` turns a key off.
 9. **Tests:** `packages/license/tests/license.test.ts` covers key format, masking, role/email on activation, offline grace, and local-mode parsing.
@@ -1185,7 +1185,7 @@ The Dashboard is the first page in the app and has three rows:
    - **Activity:** recent runs, the last 5 CSV exports, Zillow jobs, and profiles read per day (last 3 days). The newest 6 events are shown.
    - Registered as IPC `leadsghr:dashboard:stats` (`registerDashboardIpc`, which checks that the caller is a LeadsGhr window), exposed as `dashboardStats()` in `preload.ts`, and typed as `DashboardStats` / `DashboardSource` in `packages/schemas/src/index.ts`.
 2. **`packages/app/src/dashboard-page.tsx`:**
-   - Refreshes every 30 s (`REFRESH_MS`).
+   - Refreshes every 30 s (`REFRESH_MS`). Until the first summary arrives, skeleton blocks (`la-dash-bone`) fill the same layout; a failed load still shows the error text.
    - `SOURCES` maps each source to a `NavIcon` (`leads`, `crawler`, `exports`, and others) or to `ZillowMark`.
    - The styles are the `la-dash-*` rules in `packages/ui/src/styles.css`.
 

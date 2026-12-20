@@ -2,10 +2,20 @@ import {
   classifyZillowResultsPage,
   parseZillowAgentCard,
   parseZillowProfile,
+  ZILLOW_DIRECTORY_PAGE_CAP,
   ZILLOW_EXT_FORMAT_VERSION,
+  ZILLOW_MAX_FOLLOW_UPS,
+  ZILLOW_RESULT_CARD_MAX,
+  ZILLOW_SEARCH_CAP,
+  zillowDirectoryPageUrl,
+  zillowDirectorySliceKey,
+  zillowDirectorySliceLabel,
+  zillowFollowUpUrls,
+  zillowListedAgents,
   zillowPauseMs,
   zillowProgressFile,
   zillowResultFile,
+  zillowSearchHitCap,
   ZILLOW_TIMING_LIMITS,
   type ZillowAgentCard,
   type ZillowProfilePage,
@@ -30,7 +40,10 @@ import {
  * Runs one job, the way the test that Zillow let through worked (2026-11-26): one location at a time in a tab of this
  * Chrome window, opened by its address. On each results page it waits for the page to settle, reads the agent cards
  * once, scrolls down until Zillow's page numbers are in view, waits the job's pause, and opens the next page by its
- * address (?page=N) until Zillow's Next page button is disabled. It saves results/<jobId>/<n>.json after every page.
+ * address (?page=N) until Zillow's Next page button is disabled or page 25 (Zillow repeats that page after it, so one
+ * search holds 375 agents). When the page says more agents were found, the same location continues in narrower public
+ * searches (name, price, specialty, language) and the new agents are merged into the same result. It saves
+ * results/<jobId>/<n>.json after every page.
  * At Zillow's Press & Hold page it saves what it has and stops; it never tries to get past the check. Nothing is
  * signed in to, filled in, or submitted.
  */
@@ -38,7 +51,6 @@ import {
 export type Control = { action: 'run' | 'pause' | 'stop' }
 export type EngineUpdate = { progress: ZillowExtProgress; counts: Counts; page: number; startedAt: number }
 
-const MAX_PAGES = 100
 const SETTLE_MS = 8000
 const RECHECK_MS = 3000
 const READ_ATTEMPTS = 4
@@ -241,74 +253,121 @@ export async function runJob(job: ZillowJob, control: Control, onUpdate: (update
       }
 
       await closeTab()
-      const created = await chrome.tabs.create({ url: location.url, windowId: ownTab?.windowId, active: true })
-      tabId = created.id
-      if (tabId === undefined) throw new Error('Chrome did not open a tab for the location.')
-      for (page = 1; ; page++) {
-        await report('running', `Reading ${location.label}, page ${page}…`)
-        await waitForTab(tabId)
-        await pause(SETTLE_MS, control)
-        if (control.action !== 'run') return await stopped()
-        let read: PageRead | undefined
-        let kind: ReturnType<typeof classifyZillowResultsPage> = 'unknown'
-        for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
-          read = await inject(tabId, readAgentsPage).catch(() => undefined)
-          kind = read ? classifyZillowResultsPage(read.text, read.cards.length) : 'unknown'
-          if (kind !== 'unknown') break
-          await pause(RECHECK_MS, control)
-        }
-        if (kind === 'check') {
-          result.outcome = 'blocked'
-          await save()
-          await report('blocked', `Zillow showed its Press & Hold check page at ${location.label}, page ${page}. Stopped there; start again later to continue.`)
-          return 'blocked'
-        }
-        if (kind === 'none' || kind === 'unknown' || !read) {
-          result.outcome = kind === 'none' ? 'none' : 'unknown'
-          result.complete = true
-          if (kind === 'none') counts.noAgents++
-          break
-        }
-        // Read this page's agents (each once, by profile link) and save at once.
-        const fresh: ZillowAgentCard[] = []
-        for (const item of read.cards) {
-          const card = parseZillowAgentCard(item.text, item.href)
-          if (card && !seen.has(card.profileUrl)) {
-            seen.add(card.profileUrl)
-            fresh.push(card)
+      const baseKey = zillowDirectorySliceKey(location.url)
+      const queue = [baseKey]
+      const queued = new Set(queue)
+      let baseCapped = false
+      let locationListed: number | null = null
+      let needsPause = false
+      while (queue.length > 0 && result.cards.length < ZILLOW_RESULT_CARD_MAX) {
+        const slice = queue.shift()!
+        if (slice !== baseKey && locationListed != null && result.cards.length >= locationListed) break
+        const sliceNames: string[] = []
+        let sliceListed: number | null = null
+        let slicePages = 0
+        const sliceLabel = zillowDirectorySliceLabel(slice)
+        for (page = 1; page <= ZILLOW_DIRECTORY_PAGE_CAP; page++) {
+          const where = sliceLabel === 'the full list' ? `${location.label}, page ${page}` : `${location.label}, ${sliceLabel}, page ${page}`
+          if (needsPause) {
+            const wait = zillowPauseMs(job.pacing.pagePauseSec, ZILLOW_TIMING_LIMITS.pagePauseSec[0])
+            await report('running', `Waiting about ${Math.round(wait / 1000)} seconds before ${where}…`)
+            await pause(wait, control)
+            if (control.action !== 'run') {
+              await save()
+              return await stopped()
+            }
           }
-        }
-        result.cards.push(...fresh)
-        result.found = read.found || result.found
-        result.pages = page
-        counts.agents += fresh.length
-        counts.perLocation[location.index] = result.cards.length
-        await save()
-        await report('running', `Reading ${location.label}, page ${page}: ${result.cards.length} agents so far. Scrolling to the page numbers…`)
-        await inject(tabId, scrollToPager).catch(() => false)
-        const after = await inject(tabId, readAgentsPage).catch(() => undefined)
-        const lastPage = !(after?.hasNext ?? read.hasNext) || page >= MAX_PAGES
-        if (profileMode === 'after-each-page') {
-          const outcome = await readProfiles(fresh, result, save, `${location.label}, page ${page}`)
-          if (outcome === 'blocked') return 'blocked'
-          if (outcome === 'stopped') {
+          needsPause = true
+          const pageUrl = zillowDirectoryPageUrl(slice, page)
+          if (tabId === undefined) {
+            const created = await chrome.tabs.create({ url: pageUrl, windowId: ownTab?.windowId, active: true })
+            tabId = created.id
+            if (tabId === undefined) throw new Error('Chrome did not open a tab for the location.')
+          } else await chrome.tabs.update(tabId, { url: pageUrl })
+          await report('running', `Reading ${where}…`)
+          await waitForTab(tabId)
+          await pause(SETTLE_MS, control)
+          if (control.action !== 'run') return await stopped()
+          let read: PageRead | undefined
+          let kind: ReturnType<typeof classifyZillowResultsPage> = 'unknown'
+          for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+            read = await inject(tabId, readAgentsPage).catch(() => undefined)
+            kind = read ? classifyZillowResultsPage(read.text, read.cards.length) : 'unknown'
+            if (kind !== 'unknown') break
+            await pause(RECHECK_MS, control)
+          }
+          if (kind === 'check') {
+            result.outcome = 'blocked'
             await save()
-            return await stopped()
+            await report('blocked', `Zillow showed its Press & Hold check page at ${where}. Stopped there; start again later to continue.`)
+            return 'blocked'
           }
+          // A narrower search with nobody new does not change the location. Only the full list can be empty or unreadable.
+          if (kind === 'none' || kind === 'unknown' || !read) {
+            if (slice === baseKey) {
+              result.outcome = kind === 'none' ? 'none' : 'unknown'
+              if (kind === 'none') counts.noAgents++
+              queue.length = 0
+            }
+            break
+          }
+          const listed = zillowListedAgents(read.found)
+          if (listed != null) sliceListed = listed
+          // Read this page's agents (each once, by profile link) and save at once.
+          const fresh: ZillowAgentCard[] = []
+          for (const item of read.cards) {
+            const card = parseZillowAgentCard(item.text, item.href)
+            if (card && !seen.has(card.profileUrl)) {
+              seen.add(card.profileUrl)
+              fresh.push(card)
+            }
+          }
+          const room = ZILLOW_RESULT_CARD_MAX - result.cards.length
+          const accepted = room < fresh.length ? fresh.slice(0, room) : fresh
+          for (const card of accepted) sliceNames.push(card.name)
+          result.cards.push(...accepted)
+          if (slice === baseKey && read.found) result.found = read.found
+          slicePages = page
+          result.pages += 1
+          counts.agents += accepted.length
+          counts.perLocation[location.index] = result.cards.length
+          await save()
+          await report('running', `Reading ${where}: ${result.cards.length} agents so far. Scrolling to the page numbers…`)
+          await inject(tabId, scrollToPager).catch(() => false)
+          const after = await inject(tabId, readAgentsPage).catch(() => undefined)
+          const lastPage = !(after?.hasNext ?? read.hasNext) || page >= ZILLOW_DIRECTORY_PAGE_CAP
+          if (profileMode === 'after-each-page') {
+            const outcome = await readProfiles(accepted, result, save, where)
+            if (outcome === 'blocked') return 'blocked'
+            if (outcome === 'stopped') {
+              await save()
+              return await stopped()
+            }
+          }
+          if (lastPage || result.cards.length >= ZILLOW_RESULT_CARD_MAX) break
         }
-        if (lastPage) {
-          result.complete = true
+        if (slice === baseKey && sliceListed != null) locationListed = sliceListed
+        const capped = zillowSearchHitCap(slicePages, sliceListed)
+        if (slice === baseKey) baseCapped = capped
+        if (!baseCapped || result.outcome !== 'agents') continue
+        if (locationListed != null && result.cards.length >= locationListed) {
+          queue.length = 0
           break
         }
-        const wait = zillowPauseMs(job.pacing.pagePauseSec, ZILLOW_TIMING_LIMITS.pagePauseSec[0])
-        await report('running', `Read ${location.label}, page ${page}. Waiting about ${Math.round(wait / 1000)} seconds before page ${page + 1}…`)
-        await pause(wait, control)
-        if (control.action !== 'run') {
-          await save()
-          return await stopped()
+        if (result.cards.length >= ZILLOW_RESULT_CARD_MAX) break
+        const more = zillowFollowUpUrls(location.url, slice, capped, sliceNames, queued)
+        for (const url of more) {
+          if (queued.size >= ZILLOW_MAX_FOLLOW_UPS) break
+          queued.add(url)
+          queue.push(url)
         }
-        await chrome.tabs.update(tabId, { url: `${location.url}?page=${page + 1}` })
+        if (capped && slice === baseKey && locationListed != null && locationListed > result.cards.length)
+          await report(
+            'running',
+            `Zillow lists ${locationListed.toLocaleString()} agents in ${location.label} and one search stops at ${ZILLOW_SEARCH_CAP}, so the next searches are narrower.`,
+          )
       }
+      result.complete = result.outcome !== 'blocked'
       await save(true)
       done.add(location.index)
       if (result.outcome === 'agents') counts.withAgents++

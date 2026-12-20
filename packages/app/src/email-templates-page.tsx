@@ -46,7 +46,15 @@ function TemplatePreview({ body, format }: { body: string; format: Draft['format
   )
 }
 
-export function EmailTemplatesPage() {
+export function EmailTemplatesPage({
+  canAdd = true,
+  canUpdate = true,
+  canDelete = true,
+}: {
+  canAdd?: boolean
+  canUpdate?: boolean
+  canDelete?: boolean
+} = {}) {
   const nameId = useId()
   const subjectId = useId()
   const bodyId = useId()
@@ -227,9 +235,11 @@ export function EmailTemplatesPage() {
             {'{{name}}'} stay as written until a send fills them.
           </p>
         </div>
-        <Button type="button" onClick={openCreate}>
-          <Icon name="add" size={16} /> Add template
-        </Button>
+        {canAdd ? (
+          <Button type="button" onClick={openCreate}>
+            <Icon name="add" size={16} /> Add template
+          </Button>
+        ) : null}
       </div>
       <div className="la-templates-toolbar">
         <label className="la-templates-search">
@@ -289,9 +299,11 @@ export function EmailTemplatesPage() {
               header: 'Actions',
               cell: (item) => (
                 <div className="la-template-actions">
-                  <button type="button" title="Edit" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
-                    <Icon name="edit" size={15} />
-                  </button>
+                  {canUpdate ? (
+                    <button type="button" title="Edit" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
+                      <Icon name="edit" size={15} />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     title="Preview"
@@ -300,6 +312,7 @@ export function EmailTemplatesPage() {
                   >
                     <Icon name="eye" size={15} />
                   </button>
+                  {canDelete ? (
                   <button
                     type="button"
                     className="danger"
@@ -312,6 +325,7 @@ export function EmailTemplatesPage() {
                   >
                     <Icon name="trash" size={15} />
                   </button>
+                  ) : null}
                 </div>
               ),
             },

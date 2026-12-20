@@ -209,7 +209,8 @@ function Settings() {
       </header>
       <p className="sc-settings-lead">
         Runs the Zillow locations sent from LeadsGhr's Zillow Scraper: opens each location's public agent list, reads every
-        results page, and saves the agents for the LeadsGhr desktop app. Every job you send is saved in the list below;
+        results page, and when Zillow stops one search at 375 agents continues with narrower name, price, specialty, and
+        language searches. It saves the agents for the LeadsGhr desktop app. Every job you send is saved in the list below;
         pick one, then start, pause, and stop it from the toolbar popup or here.
       </p>
 

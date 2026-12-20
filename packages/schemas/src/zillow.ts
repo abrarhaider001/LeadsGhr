@@ -147,6 +147,212 @@ export function zillowAgentDirectoryUrl(location: Pick<ZillowLocation, 'state' |
   return `${ZILLOW_AGENT_DIRECTORY}${slug}-${location.state.toLowerCase()}/`
 }
 
+/**
+ * Zillow's agent directory lists 15 agents a page and only 25 pages of one search. Page 26 is page 25 again, so one
+ * search stops at 375 agents even when the page says more were found (Montgomery, AL: 1,942 found, page 26 repeated
+ * page 25, checked 2026-12-20). A location past that is searched again with Zillow's own public filters: agent name,
+ * price range, specialty, and language. Those are the same filters the directory page puts in the address
+ * (`name`, `priceRange`, `specialties`, `languages`).
+ */
+export const ZILLOW_DIRECTORY_PAGE_CAP = 25
+export const ZILLOW_AGENTS_PER_PAGE = 15
+export const ZILLOW_SEARCH_CAP = ZILLOW_DIRECTORY_PAGE_CAP * ZILLOW_AGENTS_PER_PAGE
+/** One location stops queuing further narrower searches after this many, so a bug cannot run forever. */
+export const ZILLOW_MAX_FOLLOW_UPS = 8_000
+/** Cards and profiles kept for one location. Past this, the location is saved as finished with what was read. */
+export const ZILLOW_RESULT_CARD_MAX = 80_000
+
+/** Specialty keys from Zillow's directory filter (an agent must list the specialty). */
+export const ZILLOW_SPECIALTIES = [
+  'first-time-home-buyers',
+  'investment-properties',
+  'rentals',
+  'military-or-veterans',
+  'luxury-homes',
+  'new-construction',
+  'property-management',
+  'senior-communities',
+  'relocation',
+  'foreclosure',
+  'lot-or-land',
+  'vacation-short-term-rentals',
+] as const
+
+/** Language keys from Zillow's directory filter. */
+export const ZILLOW_LANGUAGES = [
+  'american-sign-language',
+  'arabic',
+  'bengali',
+  'cantonese',
+  'farsi',
+  'french',
+  'german',
+  'greek',
+  'haitian-creole',
+  'hebrew',
+  'hindi',
+  'hungarian',
+  'italian',
+  'japanese',
+  'korean',
+  'mandarin',
+  'polish',
+  'portuguese',
+  'russian',
+  'spanish',
+  'filipino',
+  'thai',
+  'turkish',
+  'ukrainian',
+  'vietnamese',
+] as const
+
+/**
+ * Price bands on Zillow's slider. The directory keeps an agent whose price range overlaps the band, so a wide range
+ * still appears in several bands. The high band is the one that stays small enough to read in full.
+ */
+export const ZILLOW_PRICE_BANDS = [
+  [0, 100_000],
+  [100_000, 300_000],
+  [300_000, 600_000],
+  [600_000, 1_000_000],
+  [1_000_000, 500_000_000],
+] as const
+
+const ZILLOW_NAME_STOP = new Set([
+  'the', 'and', 'for', 'real', 'estate', 'group', 'team', 'teams', 'realty', 'properties', 'property', 'company',
+  'companies', 'inc', 'llc', 'llp', 'plc', 'associates', 'association', 'homes', 'home', 'broker', 'brokers',
+  'brokerage', 'agency', 'agents', 'agent', 'services', 'service', 'residential', 'commercial', 'international',
+  'realtors', 'realtor', 'partners', 'partner', 'consulting', 'homeservices', 'iii',
+])
+
+/** The "1,942 agents found" count Zillow prints on a directory page, or null when that line is not in the text. */
+export function zillowListedAgents(text: string): number | null {
+  const match = text.match(/([\d,]+)\s+agents?\s+found/i)
+  if (!match?.[1]) return null
+  const value = Number(match[1].replace(/,/g, ''))
+  return Number.isFinite(value) ? value : null
+}
+
+/**
+ * True when this one directory search reached Zillow's last page and Zillow says more agents match than that page
+ * can show. A search that ends earlier, or whose own count fits in 25 pages, is not capped.
+ */
+export function zillowSearchHitCap(pagesRead: number, listed: number | null): boolean {
+  if (pagesRead < ZILLOW_DIRECTORY_PAGE_CAP) return false
+  if (listed != null && listed <= ZILLOW_SEARCH_CAP) return false
+  return true
+}
+
+/** Name words worth searching. Initials and brokerage words ("Team", "Realty") are left out. */
+export function zillowNameTokens(name: string): string[] {
+  const tokens = name
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .split(/[^a-z]+/)
+    .filter((token) => token.length >= 3 && !ZILLOW_NAME_STOP.has(token))
+  return [...new Set(tokens)]
+}
+
+/** The directory address without `page`, so two pages of one search count as one search. */
+export function zillowDirectorySliceKey(url: string): string {
+  const parsed = new URL(url)
+  parsed.searchParams.delete('page')
+  parsed.searchParams.sort()
+  return parsed.toString()
+}
+
+/** Page 1 is the slice address itself. Later pages add `page`. */
+export function zillowDirectoryPageUrl(sliceUrl: string, page: number): string {
+  const parsed = new URL(zillowDirectorySliceKey(sliceUrl))
+  if (page > 1) parsed.searchParams.set('page', String(page))
+  return parsed.toString()
+}
+
+/** Short label for a narrower search, for the status line. The full list has no filter. */
+export function zillowDirectorySliceLabel(sliceUrl: string): string {
+  const query = new URL(sliceUrl).searchParams
+  const parts: string[] = []
+  const name = query.get('name')
+  const specialty = query.get('specialties')
+  const language = query.get('languages')
+  const price = query.get('priceRange')
+  if (name) parts.push(`name "${name}"`)
+  if (specialty) parts.push(specialty)
+  if (language) parts.push(language)
+  if (price) parts.push(`price ${price.replace(',', '–')}`)
+  return parts.join(', ') || 'the full list'
+}
+
+type ZillowDirectoryFilter = {
+  name?: string
+  specialty?: string
+  language?: string
+  priceMin?: number
+  priceMax?: number
+}
+
+function zillowFilterUrl(locationUrl: string, filter: ZillowDirectoryFilter): string {
+  const parsed = new URL(locationUrl)
+  parsed.search = ''
+  if (filter.name) parsed.searchParams.set('name', filter.name)
+  if (filter.specialty) parsed.searchParams.set('specialties', filter.specialty)
+  if (filter.language) parsed.searchParams.set('languages', filter.language)
+  if (filter.priceMin != null && filter.priceMax != null)
+    parsed.searchParams.set('priceRange', `${filter.priceMin},${filter.priceMax}`)
+  parsed.searchParams.sort()
+  return parsed.toString()
+}
+
+function zillowSliceFilter(sliceUrl: string): ZillowDirectoryFilter {
+  const query = new URL(sliceUrl).searchParams
+  const [min, max] = query.get('priceRange')?.split(',') ?? []
+  const priceMin = min ? Number(min) : undefined
+  const priceMax = max ? Number(max) : undefined
+  return {
+    name: query.get('name') || undefined,
+    specialty: query.get('specialties') || undefined,
+    language: query.get('languages') || undefined,
+    priceMin: priceMin != null && Number.isFinite(priceMin) ? priceMin : undefined,
+    priceMax: priceMax != null && Number.isFinite(priceMax) ? priceMax : undefined,
+  }
+}
+
+/**
+ * The next public searches for a location whose full list does not fit in one Zillow search. Name words from agents
+ * already read come first (a new agent adds new names). The full list, once it hits the cap, also adds price,
+ * specialty, and language searches. A name search that itself hits the cap is split by price and specialty. Searches
+ * already queued are left out.
+ */
+export function zillowFollowUpUrls(
+  locationUrl: string,
+  sliceUrl: string,
+  sliceCapped: boolean,
+  names: string[],
+  already: ReadonlySet<string>,
+): string[] {
+  const filter = zillowSliceFilter(sliceUrl)
+  const narrowed = Boolean(filter.specialty || filter.language || filter.priceMin != null)
+  const fullList = !filter.name && !narrowed
+  const urls: string[] = []
+  const add = (next: ZillowDirectoryFilter) => {
+    const url = zillowFilterUrl(locationUrl, next)
+    if (already.has(url) || urls.includes(url)) return
+    urls.push(url)
+  }
+  for (const name of names) for (const token of zillowNameTokens(name)) add({ name: token })
+  if (sliceCapped && fullList) {
+    for (const [priceMin, priceMax] of ZILLOW_PRICE_BANDS) add({ priceMin, priceMax })
+    for (const specialty of ZILLOW_SPECIALTIES) add({ specialty })
+    for (const language of ZILLOW_LANGUAGES) add({ language })
+  }
+  if (sliceCapped && filter.name && !narrowed) {
+    for (const [priceMin, priceMax] of ZILLOW_PRICE_BANDS) add({ name: filter.name, priceMin, priceMax })
+    for (const specialty of ZILLOW_SPECIALTIES) add({ name: filter.name, specialty })
+  }
+  return urls
+}
+
 /** One agent (or team) card from a results page, as Zillow shows it in the list. */
 export type ZillowAgentCard = {
   profileUrl: string
@@ -377,8 +583,9 @@ export const zillowAgentCardSchema = z.object({
 
 /**
  * One location's result. outcome: agents (cards read), none ("Sorry, we couldn't find anyone"), blocked (Zillow's
- * check page; the location stays pending), unknown (the page showed neither). complete: every results page was read
- * (or the location had none).
+ * check page; the location stays pending), unknown (the page showed neither). complete: the location's searches
+ * finished (every page of the full list, and of the narrower searches when Zillow's 375-agent cap applied) or the
+ * location had none.
  */
 export const zillowExtResultSchema = z.object({
   version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
@@ -390,9 +597,9 @@ export const zillowExtResultSchema = z.object({
   pages: z.number().int().min(0),
   complete: z.boolean(),
   updatedAt: z.string(),
-  cards: z.array(zillowAgentCardSchema).max(5000),
+  cards: z.array(zillowAgentCardSchema).max(ZILLOW_RESULT_CARD_MAX),
   /** The agents' profiles read for this location (results files written before profiles existed have none). */
-  profiles: z.array(z.lazy(() => zillowAgentProfileSchema)).max(5000).default([]),
+  profiles: z.array(z.lazy(() => zillowAgentProfileSchema)).max(ZILLOW_RESULT_CARD_MAX).default([]),
 })
 export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
 
