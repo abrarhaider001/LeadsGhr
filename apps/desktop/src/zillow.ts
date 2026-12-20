@@ -189,6 +189,8 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
 
   /** Result files already imported (path → updatedAt), so a file is imported again only when it changed. */
   const imported = new Map<string, string>()
+  /** When this app session started; result pages written earlier never start profile reading by themselves. */
+  const sessionStart = Date.now()
 
   /**
    * Writes results/<jobId>/read.json from the agents already saved. The extension shows these numbers;
@@ -233,7 +235,9 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       if (result.cards.length) store.saveCards(job.runId, result.key, result.cards)
       if (result.profiles.length) store.saveProfiles(result.profiles)
       // Profile mode "python": the agents of each saved page are queued at once for the Python script.
-      if (job.pacing.profileMode === 'python' && result.cards.length)
+      // Only pages written while this app session runs: files from before a restart are imported again
+      // on start, and must not start profile reading until the user selects Read profiles.
+      if (job.pacing.profileMode === 'python' && result.cards.length && Date.parse(result.updatedAt) >= sessionStart)
         profiles.enqueue(job.runId, store.pendingProfiles(job.runId))
       if (result.complete) {
         if (result.outcome === 'agents')
