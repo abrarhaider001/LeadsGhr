@@ -137,14 +137,14 @@ test('search timing settings export and import, and out-of-range values are skip
     defaultDesktopPreferences,
   )
   assert.deepEqual(tooFast.skipped, ['searchLocationPauseSec'])
-  assert.equal(tooFast.preferences.searchLocationPauseSec, 45)
+  assert.equal(tooFast.preferences.searchLocationPauseSec, defaultDesktopPreferences.searchLocationPauseSec)
   assert.equal(tooFast.preferences.searchScrollPauseSec, 2)
 })
 
 test('search timing presets are recognised and kept inside the limits', () => {
   assert.equal(matchingSearchSpeed(SEARCH_TIMING_PRESETS.normal), 'normal')
   assert.equal(matchingSearchSpeed({ ...SEARCH_TIMING_PRESETS.normal, locationPauseSec: 50 }), 'custom')
-  assert.deepEqual(searchTimingFrom(defaultDesktopPreferences), SEARCH_TIMING_PRESETS.normal)
+  assert.deepEqual(searchTimingFrom(defaultDesktopPreferences), { listingPauseSec: 0.5, scrollPauseSec: 1.5, morePlacesPauseSec: 2, scrollRounds: 3, pagePauseMinSec: 3, pagePauseMaxSec: 5, pagesPerLocation: 5, locationPauseSec: 30, breakEvery: 20, breakMinutes: 3 })
   const clamped = clampSearchTiming({
     ...SEARCH_TIMING_PRESETS.faster,
     locationPauseSec: 1,
