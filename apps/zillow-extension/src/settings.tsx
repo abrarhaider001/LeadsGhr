@@ -12,6 +12,7 @@ import {
   elapsedClock,
   finishedLocations,
   readJobProgress,
+  claimJob,
   readJobs,
   removeJob,
   selectedJobId,
@@ -88,6 +89,11 @@ function Settings() {
     runningRef.current = true
     setRunning(true)
     try {
+      // The job becomes this Chrome profile's, so another profile with the same extension folder stops listing it.
+      if (!(await claimJob(current.id))) {
+        await load()
+        throw new Error('This job is running in another Chrome profile. Pick another job here.')
+      }
       await runJob(current, control.current, (update) => {
         const progress = { ...update.progress, counts: { ...update.counts, perLocation: { ...update.counts.perLocation } }, page: update.page, startedAt: update.startedAt }
         setSummaries((all) => ({ ...all, [current.id]: { progress, done: all[current.id]?.done ?? new Set() } }))

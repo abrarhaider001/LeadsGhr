@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   stopZillowProfiles: () => ipcRenderer.invoke('leadsghr:zillow:profiles:stop'),
   exportZillowAgents: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:export', input),
   showZillowExport: (filePath: string) => ipcRenderer.invoke('leadsghr:zillow:show-export', filePath),
+  exportZillowDuplicateCheck: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:export-check', input),
   onZillowStatus: (callback: (status: unknown) => void) => {
     const listener = (_event: unknown, status: unknown) => callback(status)
     ipcRenderer.on('leadsghr:zillow:status', listener)

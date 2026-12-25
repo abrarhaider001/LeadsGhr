@@ -124,3 +124,75 @@ export function zillowAgentsToCsv(rows: ZillowAgentRow[]): Uint8Array {
   ]
   return new TextEncoder().encode('\uFEFF' + lines.join('\r\n') + '\r\n')
 }
+
+const zillowCsv = (header: readonly string[], rows: string[][]) => {
+  const safe = (value: string) => escapeCell(/^[\s]*[=+\-@]/.test(value) ? `'${value}` : value)
+  const lines = [header.map(safe).join(','), ...rows.map((row) => row.map(safe).join(','))]
+  return new TextEncoder().encode('﻿' + lines.join('\r\n') + '\r\n')
+}
+
+/**
+ * The two files of Zillow Scraper's "Export duplicates check", so the owner can see in Excel that the duplicate
+ * count is the same agents listed in more locations, not repeated rows:
+ *  - unique: one row per agent (by Zillow profile link) with how many locations listed them;
+ *  - duplicates: one row per extra listing (every location after the agent's first).
+ * Unique rows + duplicate rows = all listings. Emails used by more than one agent are flagged in both.
+ */
+export function zillowDuplicateCheckCsv(rows: ZillowAgentRow[]): {
+  unique: Uint8Array
+  duplicates: Uint8Array
+  counts: { listings: number; unique: number; duplicates: number; sharedEmails: number }
+} {
+  const emailOf = (row: ZillowAgentRow) => (row.profile?.email ?? '').trim().toLowerCase()
+  const emailUse = new Map<string, number>()
+  for (const row of rows) if (emailOf(row)) emailUse.set(emailOf(row), (emailUse.get(emailOf(row)) ?? 0) + 1)
+  const shared = (row: ZillowAgentRow) => {
+    const uses = emailUse.get(emailOf(row)) ?? 0
+    return uses > 1 ? `Yes (${uses} agents)` : emailOf(row) ? 'No' : ''
+  }
+  const unique = rows.map((row, index) => [
+    String(index + 1),
+    row.name,
+    row.profileUrl,
+    row.profile?.email ?? '',
+    row.profile?.phone ?? '',
+    row.brokerage,
+    String(Math.max(1, row.locations.length)),
+    String(Math.max(0, row.locations.length - 1)),
+    row.locations[0] ?? '',
+    row.locations.join('; '),
+    shared(row),
+  ])
+  const duplicates: string[][] = []
+  for (const row of rows) {
+    const total = row.locations.length
+    row.locations.slice(1).forEach((location, index) =>
+      duplicates.push([
+        String(duplicates.length + 1),
+        row.name,
+        row.profileUrl,
+        row.profile?.email ?? '',
+        location,
+        `${index + 2} of ${total}`,
+        row.locations[0] ?? '',
+        shared(row),
+      ]),
+    )
+  }
+  return {
+    unique: zillowCsv(
+      ['#', 'Agent', 'Zillow profile', 'Email', 'Phone', 'Brokerage', 'Times listed', 'Duplicate listings', 'First location', 'All locations', 'Email also on another agent'],
+      unique,
+    ),
+    duplicates: zillowCsv(
+      ['#', 'Agent', 'Zillow profile', 'Email', 'Listed again in', 'Listing', 'Kept in the unique file under', 'Email also on another agent'],
+      duplicates,
+    ),
+    counts: {
+      listings: rows.reduce((sum, row) => sum + Math.max(1, row.locations.length), 0),
+      unique: rows.length,
+      duplicates: duplicates.length,
+      sharedEmails: [...emailUse.values()].filter((uses) => uses > 1).length,
+    },
+  }
+}
