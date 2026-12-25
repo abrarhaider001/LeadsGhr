@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DesktopPreferences, ZillowAgentRow, ZillowScrapeProgress } from '@leadsghr/schemas'
 import { EmptyState, Icon, Table, type TableColumn } from '@leadsghr/ui'
 import { CustomSelect } from './custom-select'
@@ -23,6 +23,11 @@ type DuplicateCheck = {
   sharedEmails: number
 }
 const fileName = (path: string) => path.split(/[\/]/).pop() ?? path
+/**
+ * The page open in each run's table. The view is drawn again when the extension saves a page (its status changes),
+ * and new agents reload the table; both must keep the page you are on instead of going back to page 1.
+ */
+const openPages = new Map<string, number>()
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ResultsBridge> }).leadsGhrDesktop
 
 const STATE_TEXT: Record<ZillowScrapeProgress['state'], string> = {
@@ -97,7 +102,11 @@ export function ZillowResultsView({
   const [rows, setRows] = useState<ZillowAgentRow[]>([])
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
-  const [page, setPage] = useState(1)
+  const [page, setPageState] = useState(() => openPages.get(runId) ?? 1)
+  const setPage = (next: number) => {
+    openPages.set(runId, next)
+    setPageState(next)
+  }
   const [perPage, setPerPage] = useState(50)
   const [exported, setExported] = useState<{ fileName: string; filePath: string; count: number } | null>(null)
   const [checked, setChecked] = useState<DuplicateCheck | null>(null)
@@ -140,7 +149,15 @@ export function ZillowResultsView({
   }, [rows, query])
   const pageCount = Math.max(1, Math.ceil(shown.length / perPage))
   const currentPage = Math.min(page, pageCount)
-  useEffect(() => setPage(1), [query, runId])
+  // A new search starts on page 1; another run opens on the page last used for it.
+  const searched = useRef(query)
+  useEffect(() => {
+    if (searched.current === query) return
+    searched.current = query
+    setPage(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
+  useEffect(() => setPageState(openPages.get(runId) ?? 1), [runId])
   const pageRows = shown.slice((currentPage - 1) * perPage, currentPage * perPage)
 
   async function exportCsv() {

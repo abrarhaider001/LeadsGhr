@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { delimiter, join } from 'node:path'
 import {
   parseZillowProfile,
@@ -89,6 +89,8 @@ export function createZillowProfileWorkers({
 
   /** Set while the Python script runs: asks it to stop after its current batch. */
   let stopPython: (() => Promise<void>) | null = null
+  /** The stop file of the last script started: a new run asks a script that is still finishing to stop. */
+  let lastStopFile: string | null = null
 
   /**
    * Profile mode "python": the queued profiles are handed to the Python script installed with LeadsGhr Zillow
@@ -113,11 +115,22 @@ export function createZillowProfileWorkers({
     active = Math.min(workers, inFlight)
     const folder = join(app.getPath('temp'), 'leadsghr-zillow-python')
     await mkdir(folder, { recursive: true })
-    const output = join(folder, 'results.jsonl')
-    const stopFile = join(folder, 'stop')
-    const jobFile = join(folder, 'job.json')
-    await rm(output, { force: true })
-    await rm(stopFile, { force: true })
+    // Each run has its own files: a script from an earlier run that is still finishing keeps its file open, and on
+    // Windows an open file cannot be deleted (EBUSY). Files of earlier runs are removed when no longer in use.
+    const stamp = `${Date.now()}`
+    const output = join(folder, `results-${stamp}.jsonl`)
+    const stopFile = join(folder, `stop-${stamp}`)
+    const jobFile = join(folder, `job-${stamp}.json`)
+    for (const name of await readdir(folder).catch(() => [] as string[]))
+      // A stop file is kept for a day, so a script still finishing an earlier run still sees its stop request.
+      if (
+        /^(results|job)(-\d+)?\.jsonl?$|^stop$/.test(name) ||
+        (/^stop-\d+$/.test(name) && Date.now() - Number(name.slice(5)) > 24 * 60 * 60_000)
+      )
+        await rm(join(folder, name), { force: true }).catch(() => undefined)
+    // Only one script may use the Chrome profile folder: an earlier script still finishing is asked to stop.
+    if (lastStopFile) await writeFile(lastStopFile, 'stop', 'utf8').catch(() => undefined)
+    lastStopFile = stopFile
     const profileFolder = join(leadsGhrDataDirectory(), 'chrome-python')
     await mkdir(profileFolder, { recursive: true })
     await writeFile(
