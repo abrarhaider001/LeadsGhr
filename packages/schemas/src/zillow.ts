@@ -607,6 +607,25 @@ export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
 export const ZILLOW_REMOVED_FILE = 'jobs-removed.json'
 export const zillowRemovedJobsSchema = z.object({ version: z.literal(ZILLOW_EXT_FORMAT_VERSION), ids: z.array(z.string().uuid()).max(500) })
 
+/**
+ * Which Chrome profile runs each job (written by the extension). Several Chrome profiles can load the same
+ * LeadsGhr Zillow folder and so share its data folder; a job belongs to the profile that first starts it
+ * (its random installation id), and the other profiles leave it out of their lists.
+ */
+export const ZILLOW_OWNERS_FILE = 'job-owners.json'
+export const zillowJobOwnersSchema = z.object({
+  version: z.literal(ZILLOW_EXT_FORMAT_VERSION),
+  owners: z.record(z.string().uuid(), z.object({ install: z.string().uuid(), at: z.string() })),
+})
+export type ZillowJobOwners = z.infer<typeof zillowJobOwnersSchema>
+
+/** The jobs a Chrome profile shows: its own and the ones no profile has started yet. */
+export function zillowJobsForInstall<T extends { id: string }>(jobs: T[], owners: unknown, install: string): T[] {
+  const parsed = zillowJobOwnersSchema.safeParse(owners)
+  const map = parsed.success ? parsed.data.owners : {}
+  return jobs.filter((job) => !map[job.id] || map[job.id].install === install)
+}
+
 /** The jobs of jobs.json that were not removed in the extension. */
 export function visibleZillowJobs(list: unknown, removed: unknown): ZillowJob[] {
   const parsed = zillowRemovedJobsSchema.safeParse(removed)
