@@ -9,10 +9,20 @@ type ResultsBridge = {
   zillowAgents(input: { runId: string }): Promise<ZillowAgentRow[]>
   exportZillowAgents(input: { runId: string }): Promise<{ fileName: string; filePath: string; count: number }>
   showZillowExport(filePath: string): Promise<void>
+  exportZillowDuplicateCheck(input: { runId: string }): Promise<DuplicateCheck>
   startZillowProfiles(input: { runId: string }): Promise<unknown>
   stopZillowProfiles(): Promise<unknown>
   openWebsite(url: string): Promise<void>
 }
+type DuplicateCheck = {
+  uniquePath: string
+  duplicatesPath: string
+  listings: number
+  unique: number
+  duplicates: number
+  sharedEmails: number
+}
+const fileName = (path: string) => path.split(/[\/]/).pop() ?? path
 const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ResultsBridge> }).leadsGhrDesktop
 
 const STATE_TEXT: Record<ZillowScrapeProgress['state'], string> = {
@@ -90,6 +100,7 @@ export function ZillowResultsView({
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(50)
   const [exported, setExported] = useState<{ fileName: string; filePath: string; count: number } | null>(null)
+  const [checked, setChecked] = useState<DuplicateCheck | null>(null)
   const live = progress?.runId === runId ? progress : null
 
   // Reload the agents when the run's counts change (each location saved).
@@ -137,6 +148,17 @@ export function ZillowResultsView({
     try {
       const saved = await bridge()?.exportZillowAgents?.({ runId })
       if (saved) setExported(saved)
+    } catch (failure) {
+      setError(errorText(failure))
+    }
+  }
+
+  /** Writes the unique-agents file and the duplicate-listings file, to check the duplicate count in Excel. */
+  async function exportCheck() {
+    setError('')
+    try {
+      const saved = await bridge()?.exportZillowDuplicateCheck?.({ runId })
+      if (saved) setChecked(saved)
     } catch (failure) {
       setError(errorText(failure))
     }
@@ -195,6 +217,22 @@ export function ZillowResultsView({
           </button>
         </div>
       )}
+      {checked && (
+        <div className="la-crawl-export-note">
+          <span title={`${checked.uniquePath}
+${checked.duplicatesPath}`}>
+            Duplicates check saved: {fileName(checked.uniquePath)} ({checked.unique.toLocaleString()} unique agents) and{' '}
+            {fileName(checked.duplicatesPath)} ({checked.duplicates.toLocaleString()} duplicate listings) ·{' '}
+            {checked.listings.toLocaleString()} listings in all ·{' '}
+            {checked.sharedEmails
+              ? `${checked.sharedEmails.toLocaleString()} ${checked.sharedEmails === 1 ? 'email is' : 'emails are'} on more than one agent`
+              : 'no email is on two agents'}
+          </span>
+          <button type="button" className="la-scraper-action" onClick={() => void bridge()?.showZillowExport?.(checked.uniquePath)}>
+            Show in folder
+          </button>
+        </div>
+      )}
       <div className="la-result-table-toolbar">
         <span>
           {query.trim()
@@ -228,6 +266,15 @@ export function ZillowResultsView({
         )}
         <button type="button" className="la-scraper-action" disabled={!rows.length} onClick={() => void exportCsv()}>
           <Icon name="exports" size={15} /> Export CSV
+        </button>
+        <button
+          type="button"
+          className="la-scraper-action"
+          disabled={!rows.length}
+          title="Save two Excel-readable files: one row per unique agent, and one row per extra listing of an agent in another location"
+          onClick={() => void exportCheck()}
+        >
+          <Icon name="exports" size={15} /> Export duplicates check
         </button>
       </div>
       <Table

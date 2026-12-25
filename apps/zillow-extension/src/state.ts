@@ -2,8 +2,12 @@ import {
   visibleZillowJobs,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
+  ZILLOW_OWNERS_FILE,
   ZILLOW_REMOVED_FILE,
+  zillowJobOwnersSchema,
+  zillowJobsForInstall,
   zillowRemovedJobsSchema,
+  type ZillowJobOwners,
   type ZillowExtProgress,
   type ZillowJob,
 } from '@leadsghr/schemas'
@@ -41,10 +45,41 @@ export const PROFILES_KEY = (jobId: string) => `zillow.profiles.${jobId}`
 /** The job picked in the popup or on the page. */
 export const SELECTED_KEY = 'zillow.selectedJob'
 
-/** The saved jobs sent from the desktop app, newest first (removed ones left out). */
+/** This Chrome profile's random id, so jobs started here are not shown in other Chrome profiles. */
+const INSTALL_KEY = 'zillow.installId'
+export async function installId(): Promise<string> {
+  const saved = (await chrome.storage.local.get(INSTALL_KEY))[INSTALL_KEY] as string | undefined
+  if (saved) return saved
+  const id = crypto.randomUUID()
+  await chrome.storage.local.set({ [INSTALL_KEY]: id })
+  return id
+}
+
+/**
+ * The saved jobs sent from the desktop app, newest first (removed ones left out). Jobs started in another Chrome
+ * profile that loads the same extension folder are left out, so each profile shows only its own jobs and the
+ * ones not started yet.
+ */
 export async function readJobs(): Promise<ZillowJob[]> {
-  const [list, removed] = await Promise.all([readDataFile(ZILLOW_JOBS_FILE), readDataFile(ZILLOW_REMOVED_FILE)])
-  return visibleZillowJobs(list, removed)
+  const [list, removed, owners, install] = await Promise.all([
+    readDataFile(ZILLOW_JOBS_FILE),
+    readDataFile(ZILLOW_REMOVED_FILE),
+    readDataFile(ZILLOW_OWNERS_FILE),
+    installId(),
+  ])
+  return zillowJobsForInstall(visibleZillowJobs(list, removed), owners, install)
+}
+
+/** Marks a job as this Chrome profile's (on its first start). Returns false when another profile already runs it. */
+export async function claimJob(jobId: string): Promise<boolean> {
+  const install = await installId()
+  const parsed = zillowJobOwnersSchema.safeParse(await readDataFile(ZILLOW_OWNERS_FILE))
+  const owners = parsed.success ? parsed.data.owners : {}
+  const owner = owners[jobId]
+  if (owner) return owner.install === install
+  owners[jobId] = { install, at: new Date().toISOString() }
+  await writeDataFile(ZILLOW_OWNERS_FILE, { version: ZILLOW_EXT_FORMAT_VERSION, owners } satisfies ZillowJobOwners)
+  return true
 }
 
 /** The picked job's id, or the newest job when none is picked (or the picked one is gone). */

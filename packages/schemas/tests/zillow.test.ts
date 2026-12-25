@@ -284,3 +284,15 @@ test('Removed Zillow profile options are read as their nearest current option', 
   assert.equal(imported.preferences.zillowProfileMode, 'after-each-page')
   assert.equal(imported.preferences.zillowProfileWorkers, 4)
 })
+
+test('A Zillow job started in one Chrome profile is not listed in another', async () => {
+  const { zillowJobsForInstall } = await import('../src/zillow')
+  const a = '11111111-1111-4111-8111-111111111111'
+  const b = '22222222-2222-4222-8222-222222222222'
+  const jobs = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }, { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' }, { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }]
+  const owners = { version: 1, owners: { [jobs[0].id]: { install: a, at: '2026-12-25T00:00:00Z' }, [jobs[1].id]: { install: b, at: '2026-12-25T00:00:00Z' } } }
+  assert.deepEqual(zillowJobsForInstall(jobs, owners, a).map((job) => job.id), [jobs[0].id, jobs[2].id])
+  assert.deepEqual(zillowJobsForInstall(jobs, owners, b).map((job) => job.id), [jobs[1].id, jobs[2].id])
+  // No owners file yet: every job is listed.
+  assert.equal(zillowJobsForInstall(jobs, null, a).length, 3)
+})

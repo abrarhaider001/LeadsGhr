@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { zillowAgentsToCsv } from '@leadsghr/export'
+import { zillowAgentsToCsv, zillowDuplicateCheckCsv } from '@leadsghr/export'
 import { leadsGhrExportsDirectory } from './paths'
 import type Database from 'better-sqlite3'
 import {
@@ -313,11 +313,30 @@ export function registerZillowCoverageIpc(store: ReturnType<typeof createZillowC
     await writeFile(filePath, zillowAgentsToCsv(rows))
     return { fileName, filePath, count: rows.length }
   })
+  /**
+   * "Export duplicates check": writes zillow-unique-<time>.csv (one row per agent) and zillow-duplicates-<time>.csv
+   * (one row per extra listing of an agent in another location) to C:\LeadsGhr\exports, both readable in Excel.
+   */
+  ipcMain.handle('leadsghr:zillow:export-check', async (event, input: unknown) => {
+    owner(event)
+    const { runId } = zillowScrapeStartSchema.parse(input)
+    const rows = store.agents(runId)
+    if (!rows.length) throw new Error('There are no agents to export yet.')
+    const folder = leadsGhrExportsDirectory()
+    await mkdir(folder, { recursive: true })
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const files = zillowDuplicateCheckCsv(rows)
+    const uniquePath = join(folder, `zillow-unique-${stamp}.csv`)
+    const duplicatesPath = join(folder, `zillow-duplicates-${stamp}.csv`)
+    await writeFile(uniquePath, files.unique)
+    await writeFile(duplicatesPath, files.duplicates)
+    return { uniquePath, duplicatesPath, ...files.counts }
+  })
   ipcMain.handle('leadsghr:zillow:show-export', (event, input: unknown) => {
     owner(event)
     const filePath = String(input)
     // Only files LeadsGhr wrote to its exports folder.
-    if (dirname(filePath) !== leadsGhrExportsDirectory() || !/^zillow-agents-[\w-]+\.csv$/.test(basename(filePath)))
+    if (dirname(filePath) !== leadsGhrExportsDirectory() || !/^zillow-(agents|unique|duplicates)-[\w-]+\.csv$/.test(basename(filePath)))
       throw new Error('Unexpected file')
     shell.showItemInFolder(filePath)
   })
