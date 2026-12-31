@@ -11,6 +11,7 @@ import {
   elapsedClock,
   isLive,
   PROGRESS_KEY,
+  readArchivedIds,
   readJobProgress,
   readJobs,
   selectedJobId,
@@ -44,12 +45,22 @@ function Popup() {
   useEffect(() => {
     void (async () => {
       setFolder(await dataFolderState())
-      const loaded = await readJobs()
+      const running = (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY] as
+        | StoredProgress
+        | undefined
+      // Archived jobs are hidden here too, unless one is running.
+      const archived = await readArchivedIds()
+      const loaded = (await readJobs()).filter(
+        (job) => !archived.has(job.id) || (isLive(running) && running!.jobId === job.id),
+      )
       setJobs(loaded)
-      const running = (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY] as StoredProgress | undefined
       setLive(running ?? null)
       // A running job is always the one shown.
-      await show(isLive(running) && loaded.some((job) => job.id === running!.jobId) ? running!.jobId : await selectedJobId(loaded))
+      await show(
+        isLive(running) && loaded.some((job) => job.id === running!.jobId)
+          ? running!.jobId
+          : await selectedJobId(loaded),
+      )
     })()
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
@@ -84,15 +95,29 @@ function Popup() {
       <header className="sc-bar-head">
         <img src="/icon.svg" alt="" width={22} height={22} />
         <b>LeadsGhr Scraper</b>
-        <button type="button" className="sc-icon-button" title="Settings" aria-label="Settings" onClick={() => void chrome.runtime.openOptionsPage()}>
+        <button
+          type="button"
+          className="sc-icon-button"
+          title="Settings"
+          aria-label="Settings"
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        >
           {icons.gear}
         </button>
       </header>
       <main className="sc-popup-body">
         {folder && folder !== 'connected' && (
           <div className="sc-notice">
-            <span>{folder === 'needs-permission' ? 'Data folder needs permission again.' : 'Data folder not connected.'}</span>
-            <button type="button" className="sc-link" onClick={() => void chrome.runtime.openOptionsPage()}>
+            <span>
+              {folder === 'needs-permission'
+                ? 'Data folder needs permission again.'
+                : 'Data folder not connected.'}
+            </span>
+            <button
+              type="button"
+              className="sc-link"
+              onClick={() => void chrome.runtime.openOptionsPage()}
+            >
               Set up
             </button>
           </div>
@@ -103,8 +128,8 @@ function Popup() {
           <div className="sc-empty-line">
             <b>No saved jobs yet</b>
             <span>
-              In LeadsGhr, open <b>New Search</b>, choose the niche, state, and locations, then select <b>Send to LeadsGhr Scraper</b>.
-              Each job you send is saved here.
+              In LeadsGhr, open <b>New Search</b>, choose the niche, state, and locations, then
+              select <b>Send to LeadsGhr Scraper</b>. Each job you send is saved here.
             </span>
           </div>
         ) : (
@@ -115,7 +140,11 @@ function Popup() {
               </h2>
               <JobSelect
                 labelledBy="job-label"
-                options={jobs.map((item) => ({ id: item.id, name: scraperJobTitle(item), detail: new Date(item.createdAt).toLocaleString() }))}
+                options={jobs.map((item) => ({
+                  id: item.id,
+                  name: scraperJobTitle(item),
+                  detail: new Date(item.createdAt).toLocaleString(),
+                }))}
                 value={selected}
                 disabled={running}
                 onChange={(id) => {
@@ -132,8 +161,16 @@ function Popup() {
             {job && (
               <section className="sc-summary">
                 <div className="sc-pt">
-                  <b>{finished ? `All ${total} searches finished` : `Search ${current} of ${total}`}</b>
-                  <span>{progress?.startedAt && (active || finished) ? elapsedClock((finished ? Date.parse(progress.updatedAt) : now) - progress.startedAt) : ''}</span>
+                  <b>
+                    {finished ? `All ${total} searches finished` : `Search ${current} of ${total}`}
+                  </b>
+                  <span>
+                    {progress?.startedAt && (active || finished)
+                      ? elapsedClock(
+                          (finished ? Date.parse(progress.updatedAt) : now) - progress.startedAt,
+                        )
+                      : ''}
+                  </span>
                 </div>
                 <div className="sc-bar">
                   <i style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} />
@@ -171,7 +208,12 @@ function Popup() {
             {icons.pause}Pause
           </button>
         ) : (
-          <button type="button" className="sc-primary" disabled={!canStart} onClick={() => void startRun(selected)}>
+          <button
+            type="button"
+            className="sc-primary"
+            disabled={!canStart}
+            onClick={() => void startRun(selected)}
+          >
             {icons.play}
             {done && !finished ? 'Resume scraping' : 'Start scraping'}
           </button>

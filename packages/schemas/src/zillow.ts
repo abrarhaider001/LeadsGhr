@@ -603,6 +603,74 @@ export const zillowExtResultSchema = z.object({
 })
 export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
 
+/** A job's numbers, counted by LeadsGhr Zillow itself from its own results files (no desktop app needed). */
+export type ZillowJobStats = {
+  /** Every agent card saved, location by location (the same agent may be listed in several locations). */
+  listings: number
+  /** Different Zillow profile links. */
+  agents: number
+  duplicates: number
+  /** Different agents whose profile was read in this job. */
+  profiles: number
+  withEmail: number
+  withoutEmail: number
+  /** Agents whose profile has not been read yet. */
+  queued: number
+  /** Agents saved per location index. */
+  perLocation: Record<number, number>
+  /** Finished locations that listed agents, and that listed none. */
+  withAgents: number
+  noAgents: number
+  /** Location indexes whose results file says it is complete. */
+  completed: number[]
+}
+
+/** Counts a job's numbers from its results files (one per location; unreadable files are skipped). */
+export function zillowJobStatsFromResults(files: unknown[]): ZillowJobStats {
+  const agents = new Set<string>()
+  const profiles = new Map<string, string>()
+  const perLocation: Record<number, number> = {}
+  const completed: number[] = []
+  let listings = 0
+  let withAgents = 0
+  let noAgents = 0
+  for (const file of files) {
+    const parsed = zillowExtResultSchema.safeParse(file)
+    if (!parsed.success) continue
+    const result = parsed.data
+    listings += result.cards.length
+    perLocation[result.index] = result.cards.length
+    for (const card of result.cards) agents.add(card.profileUrl)
+    for (const profile of result.profiles) profiles.set(profile.profileUrl, profile.email.trim())
+    if (result.complete) {
+      completed.push(result.index)
+      if (result.outcome === 'agents') withAgents++
+      if (result.outcome === 'none') noAgents++
+    }
+  }
+  const read = [...profiles.entries()].filter(([url]) => agents.has(url))
+  const withEmail = read.filter(([, email]) => email !== '').length
+  return {
+    listings,
+    agents: agents.size,
+    duplicates: Math.max(0, listings - agents.size),
+    profiles: read.length,
+    withEmail,
+    withoutEmail: read.length - withEmail,
+    queued: Math.max(0, agents.size - read.length),
+    perLocation,
+    withAgents,
+    noAgents,
+    completed: completed.sort((a, b) => a - b),
+  }
+}
+
+/**
+ * Jobs archived in LeadsGhr Zillow (written by the extension): hidden from the job list, with their results kept and
+ * still imported by the desktop app. An archived job can be restored to the list.
+ */
+export const ZILLOW_ARCHIVED_FILE = 'jobs-archived.json'
+
 /** Jobs removed from LeadsGhr Zillow's list (written by the extension); the desktop keeps their runs and agents. */
 export const ZILLOW_REMOVED_FILE = 'jobs-removed.json'
 export const zillowRemovedJobsSchema = z.object({ version: z.literal(ZILLOW_EXT_FORMAT_VERSION), ids: z.array(z.string().uuid()).max(500) })

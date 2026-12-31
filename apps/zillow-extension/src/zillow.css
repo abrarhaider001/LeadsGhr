@@ -303,7 +303,7 @@ code {
 
 /* Settings page (like LeadsGhr Mailer's) */
 .sc-settings {
-  max-width: 900px;
+  max-width: 1500px;
   margin: 0 auto;
   padding: var(--ui-space-10) var(--ui-space-6) var(--ui-space-12);
 }
@@ -548,4 +548,33 @@ code {
   .sc-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Settings page: data folder and jobs on the left, the picked job's numbers and locations on the right. On narrow
+   windows the columns stack, jobs first. */
+.sc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ui-space-5);
+  align-items: start;
+}
+.sc-col {
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .sc-layout {
+    grid-template-columns: minmax(380px, 5fr) minmax(0, 7fr);
+  }
+}
+.sc-empty-job {
+  text-align: center;
+}
+.sc-check {
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  accent-color: var(--ui-color-primary);
+  cursor: pointer;
+}
+.sc-check:disabled {
+  cursor: not-allowed;
 }
