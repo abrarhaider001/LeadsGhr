@@ -7,6 +7,9 @@ import robotsParser from 'robots-parser'
 import {
   visibleZillowJobs,
   ZILLOW_REMOVED_FILE,
+  ZILLOW_ARCHIVED_FILE,
+  zillowArchiveInputSchema,
+  zillowRemovedJobsSchema,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
   ZILLOW_MAX_JOBS,
@@ -126,6 +129,12 @@ async function writeJson(name: string, value: unknown) {
 /** The jobs in jobs.json, minus the ones removed in the extension (their runs and agents stay). */
 const savedJobs = async (): Promise<ZillowJob[]> =>
   visibleZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)), await readJson(join(dataFolder(), ZILLOW_REMOVED_FILE)))
+
+/** Ids of archived jobs (jobs-archived.json, shared with the extension: archived in either place counts in both). */
+async function archivedIds(): Promise<Set<string>> {
+  const parsed = zillowRemovedJobsSchema.safeParse(await readJson(join(dataFolder(), ZILLOW_ARCHIVED_FILE)))
+  return new Set(parsed.success ? parsed.data.ids : [])
+}
 
 /**
  * Zillow's robots.txt, read once and reused for a day (it changes rarely). Each location's address is checked against
@@ -347,6 +356,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   ipcMain.handle('leadsghr:zillow:list-jobs', async (event): Promise<ZillowJobSummary[]> => {
     owner(event)
     const summaries: ZillowJobSummary[] = []
+    const archived = await archivedIds()
     for (const job of await savedJobs()) {
       const run = store.summary(job.runId)
       if (!run) continue
@@ -361,9 +371,23 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         state: ext.success ? ext.data.state : 'not-started',
         message: ext.success ? ext.data.message : 'Sent to LeadsGhr Zillow. Start it there.',
         agents: store.agentCount(job.runId),
+        archived: archived.has(job.id),
       })
     }
     return summaries
+  })
+  /** Archives or restores jobs: hidden from the job list here and in the extension; their results stay. */
+  ipcMain.handle('leadsghr:zillow:archive', async (event, input: unknown) => {
+    owner(event)
+    const { jobIds, archived } = zillowArchiveInputSchema.parse(input)
+    const ids = await archivedIds()
+    for (const id of jobIds) {
+      if (archived) ids.add(id)
+      else ids.delete(id)
+    }
+    await mkdir(dataFolder(), { recursive: true })
+    await writeJson(ZILLOW_ARCHIVED_FILE, { version: ZILLOW_EXT_FORMAT_VERSION, ids: [...ids].slice(-500) })
+    return true
   })
   /** Reads the profiles of a run's agents that have none yet (also after a stop or Zillow's check page). */
   ipcMain.handle('leadsghr:zillow:profiles:start', (event, input: unknown) => {

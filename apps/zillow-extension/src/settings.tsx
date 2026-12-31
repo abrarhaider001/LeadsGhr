@@ -179,6 +179,8 @@ function Settings() {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     // Every five seconds: the picked job's numbers from its results files, and the desktop app's counts (Python mode).
     const readsTimer = setInterval(() => {
+      // Archived in the desktop app too (the same jobs-archived.json).
+      void readArchivedIds().then(setArchivedIds)
       if (!jobsRef.current.length) return
       void loadReads(jobsRef.current)
       const picked = jobsRef.current.find((item) => item.id === selectedRef.current)

@@ -714,7 +714,12 @@ export type ZillowJobSummary = {
   message: string
   /** Different agents saved for the job's run. */
   agents: number
+  /** Archived in the desktop app or the extension (jobs-archived.json): hidden from the job list, results kept. */
+  archived: boolean
 }
+
+/** Archive or restore jobs (desktop IPC leadsghr:zillow:archive); written to jobs-archived.json, shared with the extension. */
+export const zillowArchiveInputSchema = z.object({ jobIds: z.array(z.string().uuid()).min(1).max(500), archived: z.boolean() })
 
 /*
  * Agent profiles (https://www.zillow.com/profile/<id>). LeadsGhr Zillow reads the profile's summary block (the one

@@ -1,8 +1,12 @@
-import { useEffect, useState, type MutableRefObject } from 'react'
-import { BentoFloat, BentoGrid, BentoTile, Button, EmptyState, Icon, Table } from '@leadsghr/ui'
-import type { DesktopPreferences, ZillowCoverageSummary, ZillowJobSummary, ZillowScrapeProgress } from '@leadsghr/schemas'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { BentoTile, Button, EmptyState, Icon, Table } from '@leadsghr/ui'
+import type {
+  DesktopPreferences,
+  ZillowCoverageSummary,
+  ZillowJobSummary,
+  ZillowScrapeProgress,
+} from '@leadsghr/schemas'
 import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
-import { ZILLOW_BLUE, ZillowMark } from './zillow-mark'
 import { ZillowResultsView } from './zillow-results-view'
 import { ExtensionInstallSteps } from './extension-install-steps'
 
@@ -19,6 +23,7 @@ export type ZillowStatus = {
 
 type ZillowBridge = {
   listZillowJobs(): Promise<ZillowJobSummary[]>
+  archiveZillowJobs(input: { jobIds: string[]; archived: boolean }): Promise<boolean>
   launchZillow(input: { runId: string }): Promise<ZillowStatus>
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
@@ -28,62 +33,8 @@ type ZillowBridge = {
   installZillowExtension(): Promise<string>
 }
 
-const bridge = () => (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
-
-/**
- * A small picture of a Chrome window open at zillow.com, laid out like the site's home page: a top bar with the menu,
- * the Zillow mark and Sign in, a left rail of icons, a light grey block where the page's large picture sits, and a
- * panel below. Placeholder shapes, not Zillow's photos or copy.
- */
-function BrowserPreview() {
-  return (
-    <BentoFloat className="la-zillow-window">
-      <div className="la-zillow-window-bar">
-        <i />
-        <i />
-        <i />
-        <span>
-          <ZillowMark size={14} />
-          zillow.com
-        </span>
-      </div>
-      <div className="la-zillow-site-top">
-        <span className="la-zillow-site-links">
-          <b>Buy</b>
-          <b>Rent</b>
-          <b>Sell</b>
-          <b>Loans</b>
-        </span>
-        <ZillowMark size={18} />
-        <span className="la-zillow-site-links">
-          <b>Rentals</b>
-          <b>Help</b>
-          <span className="la-zillow-site-signin" style={{ background: ZILLOW_BLUE }}>
-            Sign in
-          </span>
-        </span>
-      </div>
-      <div className="la-zillow-site-main">
-        <div className="la-zillow-site-rail">
-          <i />
-          <i />
-          <i />
-          <i />
-        </div>
-        <div className="la-zillow-site-content">
-          <div className="la-zillow-site-hero" />
-          <div className="la-zillow-site-panel">
-            <span>
-              <i className="la-zillow-site-panel-line" />
-              <i className="la-zillow-site-panel-line is-short" />
-            </span>
-            <b style={{ background: ZILLOW_BLUE }}>See more</b>
-          </div>
-        </div>
-      </div>
-    </BentoFloat>
-  )
-}
+const bridge = () =>
+  (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
 
 const JOB_STATE_LABELS: Record<ZillowJobSummary['state'], string> = {
   'not-started': 'Not started',
@@ -106,9 +57,10 @@ const jobTone = (state: ZillowJobSummary['state']) =>
 const JOBS_REFRESH_MS = 5000
 
 /**
- * Zillow Scraper (Discovery tools), laid out like the LeadsGhr Scraper page: two bento tiles (what it does, and how to
- * install LeadsGhr Zillow), then every job sent to the extension with its status, locations, and agents, each with
- * Open results. Start scraping opens the setup view (states and locations). The header's back control returns to the
+ * Zillow Scraper (Discovery tools): only the job list. Active and Archived tabs, a ? button that opens the install guide
+ * in a centered window, and Archive selected / Restore selected. Archiving is shared with LeadsGhr Zillow through
+ * jobs-archived.json in its data folder, so a job archived in either place is archived in both. Each job has
+ * Open results. Add Job opens the setup view (states and locations). The header's back control returns to the
  * overview, and Start under the location list records them as a coverage run and sends the job to the extension
  * (apps/desktop/src/zillow.ts).
  */
@@ -127,7 +79,11 @@ export function ZillowPage({
   /** The page's views: the overview tiles, the setup view (states and locations), and the results table. */
   onViewChange?(view: ZillowView): void
 }) {
-  const [status, setStatus] = useState<ZillowStatus>({ open: false, visible: false, startedAt: null })
+  const [status, setStatus] = useState<ZillowStatus>({
+    open: false,
+    visible: false,
+    startedAt: null,
+  })
   const [message, setMessage] = useState('')
   const [view, setView] = useState<ZillowView>('overview')
   const [inventory, setInventory] = useState<CoverageInventory | null>(null)
@@ -136,6 +92,11 @@ export function ZillowPage({
   const [jobs, setJobs] = useState<ZillowJobSummary[] | null>(null)
   /** The run whose results are open (a job from the table, or the job just sent). */
   const [openRunId, setOpenRunId] = useState<string | null>(null)
+  const [tab, setTab] = useState<'active' | 'archived'>('active')
+  const [checked, setChecked] = useState<Set<string>>(new Set())
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const refreshRef = useRef<() => void>(() => {})
 
   const apply = (next: ZillowStatus) => {
     setStatus(next)
@@ -145,10 +106,16 @@ export function ZillowPage({
   useEffect(() => {
     // The page always opens on the overview; the header shows Start scraping only on that view.
     onViewChange?.('overview')
-    void bridge()?.zillowStatus?.().then((current) => current && apply(current))
-    void bridge()?.latestZillowCoverage?.().then((latest) => setSummary(latest ?? null))
+    void bridge()
+      ?.zillowStatus?.()
+      .then((current) => current && apply(current))
+    void bridge()
+      ?.latestZillowCoverage?.()
+      .then((latest) => setSummary(latest ?? null))
     // The coverage inventory is large: load it only when this page opens.
-    void import('../data/us-coverage.json').then((module) => setInventory(module.default as CoverageInventory))
+    void import('../data/us-coverage.json').then((module) =>
+      setInventory(module.default as CoverageInventory),
+    )
     // The Jobs table: refreshed every few seconds and whenever the extension saves (the status message).
     let active = true
     let timer = 0
@@ -162,6 +129,7 @@ export function ZillowPage({
       window.clearTimeout(timer)
       if (active) timer = window.setTimeout(() => void refresh(), JOBS_REFRESH_MS)
     }
+    refreshRef.current = () => void refresh()
     void refresh()
     const unsubscribe = bridge()?.onZillowStatus?.((next) => {
       apply(next)
@@ -183,7 +151,7 @@ export function ZillowPage({
 
   async function toggle() {
     setMessage('')
-    // Overview: Start scraping opens the setup view (states, locations, coverage).
+    // Overview: Add Job opens the setup view (states, locations, coverage).
     if (view !== 'setup' && !status.open) {
       show('setup')
       return
@@ -204,7 +172,9 @@ export function ZillowPage({
       setOpenRunId(run.runId)
       show('results')
     } catch (error) {
-      setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
+      setMessage(
+        String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''),
+      )
     }
   }
 
@@ -213,12 +183,56 @@ export function ZillowPage({
     setMessage('')
     try {
       const api = bridge()
-      if (!api?.installZillowExtension) throw new Error('Restart the desktop app to enable installing the extension.')
+      if (!api?.installZillowExtension)
+        throw new Error('Restart the desktop app to enable installing the extension.')
       setMessage(`LeadsGhr Zillow installed in ${await api.installZillowExtension()}`)
     } catch (error) {
-      setMessage(String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''))
+      setMessage(
+        String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''),
+      )
     }
   }
+
+  /** Archive (or restore) the ticked jobs; the extension reads the same file and hides them too. */
+  async function archive(archived: boolean) {
+    setMessage('')
+    try {
+      const api = bridge()
+      if (!api?.archiveZillowJobs) throw new Error('Restart the desktop app to enable archiving.')
+      const jobIds = [...checked].filter((id) => shown.some((job) => job.jobId === id))
+      if (!jobIds.length) return
+      await api.archiveZillowJobs({ jobIds, archived })
+      setChecked(new Set())
+      refreshRef.current()
+    } catch (error) {
+      setMessage(
+        String(error).replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''),
+      )
+    }
+  }
+
+  useEffect(() => {
+    if (!helpOpen) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setHelpOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [helpOpen])
+
+  const activeJobs = (jobs ?? []).filter((job) => !job.archived)
+  const archivedJobs = (jobs ?? []).filter((job) => job.archived)
+  const needle = query.trim().toLowerCase()
+  const shown = (tab === 'active' ? activeJobs : archivedJobs).filter(
+    (job) => !needle || job.title.toLowerCase().includes(needle),
+  )
+  const checkedShown = shown.filter((job) => checked.has(job.jobId))
+  const toggleChecked = (id: string) =>
+    setChecked((all) => {
+      const next = new Set(all)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const allChecked = shown.length > 0 && checkedShown.length === shown.length
 
   useEffect(() => {
     if (!actionRef) return
@@ -255,11 +269,15 @@ export function ZillowPage({
           </p>
         ) : null}
         <p className="la-mailer-status">
-          Start sends the chosen locations to LeadsGhr Zillow, the Chrome extension, as a job. Start it there; the agents
-          appear in the results here as each page is read.
+          Start sends the chosen locations to LeadsGhr Zillow, the Chrome extension, as a job. Start
+          it there; the agents appear in the results here as each page is read.
         </p>
         {inventory ? (
-          <ZillowCoveragePicker inventory={inventory} selected={selected} onSelected={setSelected} />
+          <ZillowCoveragePicker
+            inventory={inventory}
+            selected={selected}
+            onSelected={setSelected}
+          />
         ) : (
           <p className="la-mailer-status">Loading the US location inventory…</p>
         )}
@@ -283,99 +301,193 @@ export function ZillowPage({
           {message}
         </p>
       ) : null}
-      <BentoGrid>
-        <BentoTile
-          tone="brand"
-          className="la-zillow-hero"
-          title="Zillow, from your own Chrome"
-          art={<BrowserPreview />}
-        >
-          Select Start scraping to choose states and locations. Start sends them to LeadsGhr Zillow, which opens each
-          location's agent list in your Chrome, pages through it, and saves the agents here.
-        </BentoTile>
-        <BentoTile
-          className="la-ext-install"
-          title="Install LeadsGhr Zillow"
-          art={<ExtensionInstallSteps firstStep="Select Install LeadsGhr Zillow below" lastStep="Choose its data folder on its page" />}
-        >
-          Select Install LeadsGhr Zillow, then load the folder it shows (in the LeadsGhr folder) in a Chrome profile
-          kept for this. To update, install again and press Reload in chrome://extensions. Python for reading agent
-          profiles: Preferences → Zillow → Python.
-          <span className="la-zillow-install">
-            <Button type="button" onClick={() => void installExtension()}>
-              <Icon name="download" size={16} /> Install LeadsGhr Zillow
-            </Button>
-          </span>
-        </BentoTile>
-      </BentoGrid>
-      <section className="la-mailer-block" aria-labelledby="la-zillow-jobs">
-        <header>
-          <h3 id="la-zillow-jobs">Jobs{jobs ? ` (${jobs.length})` : ''}</h3>
-        </header>
-        <p className="la-mailer-status">
-          Every job sent to LeadsGhr Zillow, newest first. Agents are imported here as the extension saves each page,
-          also while this page is closed.
-        </p>
-        <Table
-          data={jobs ?? []}
-          loading={jobs === null}
-          paginator={false}
-          tableClassName="la-scraper-jobs-table"
-          rowKey={(job) => job.jobId}
-          empty={
+      <div className="la-zillow-head">
+        <div className="la-profile-tabs" role="tablist" aria-label="Jobs">
+          {(['active', 'archived'] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={tab === name}
+              onClick={() => {
+                setTab(name)
+                setChecked(new Set())
+              }}
+            >
+              {name === 'active' ? 'Active jobs' : 'Archived jobs'} (
+              {(name === 'active' ? activeJobs : archivedJobs).length})
+            </button>
+          ))}
+        </div>
+        <div className="la-choice-toolbar la-zillow-toolbar">
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Find a job..."
+            aria-label="Find a job"
+          />
+          <button
+            type="button"
+            className="la-scraper-action la-zillow-archive"
+            disabled={!checkedShown.length}
+            title={
+              tab === 'active'
+                ? 'Hide the ticked jobs here and in LeadsGhr Zillow. Their agents stay.'
+                : 'Put the ticked jobs back in the job list.'
+            }
+            onClick={() => void archive(tab === 'active')}
+          >
+            <Icon name={tab === 'active' ? 'archive' : 'restore'} size={14} />
+            {tab === 'active' ? 'Archive' : 'Restore'}
+            {checkedShown.length ? ` (${checkedShown.length})` : ''}
+          </button>
+          <button
+            type="button"
+            className="la-choice-icon-action"
+            aria-label="Install LeadsGhr Zillow"
+            title="Install LeadsGhr Zillow"
+            onClick={() => setHelpOpen(true)}
+          >
+            <Icon name="download" size={18} />
+          </button>
+        </div>
+      </div>
+      <Table
+        data={shown}
+        loading={jobs === null}
+        paginator={false}
+        tableClassName="la-scraper-jobs-table"
+        rowKey={(job) => job.jobId}
+        rowClassName={(job) => (checked.has(job.jobId) ? 'is-checked' : undefined)}
+        empty={
+          tab === 'archived' ? (
+            <EmptyState
+              title="No archived jobs"
+              description="Jobs you archive here or in LeadsGhr Zillow are listed here."
+            />
+          ) : (
             <EmptyState
               title="No jobs yet"
-              description="Select Start scraping, choose the states and locations, then select Start."
+              description="Select Add Job, choose the states and locations, then select Start."
             />
-          }
-          columns={[
-            {
-              field: 'title',
-              header: 'Job',
-              cell: (job) => (
-                <>
-                  <strong className="la-result-ellipsis" title={job.title}>
-                    {job.title}
-                  </strong>
-                  <small className="la-scraper-jobs-date">Sent {new Date(job.createdAt).toLocaleString()}</small>
-                </>
-              ),
-            },
-            {
-              field: 'state',
-              header: 'Status',
-              cell: (job) => (
-                <span className={`la-scraper-state${jobTone(job.state)}`} title={job.message}>
-                  {JOB_STATE_LABELS[job.state]}
-                </span>
-              ),
-            },
-            {
-              field: 'locations',
-              header: 'Locations',
-              cell: (job) => `${job.locationsDone.toLocaleString()} of ${job.locations.toLocaleString()}`,
-            },
-            { field: 'agents', header: 'Agents', cell: (job) => job.agents.toLocaleString() },
-            {
-              field: 'actions',
-              header: '',
-              className: 'la-scraper-jobs-actions',
-              cell: (job) => (
-                <button
-                  type="button"
-                  className="la-scraper-action"
-                  onClick={() => {
-                    setOpenRunId(job.runId)
-                    show('results')
-                  }}
-                >
-                  <Icon name="search" size={14} /> Open results
-                </button>
-              ),
-            },
-          ]}
-        />
-      </section>
+          )
+        }
+        columns={[
+          {
+            field: 'select',
+            header: (
+              <input
+                type="checkbox"
+                className="la-zillow-check"
+                aria-label="Select all jobs"
+                checked={allChecked}
+                disabled={!shown.length}
+                onChange={() =>
+                  setChecked(allChecked ? new Set() : new Set(shown.map((job) => job.jobId)))
+                }
+              />
+            ),
+            className: 'la-zillow-check-cell',
+            cell: (job) => (
+              <input
+                type="checkbox"
+                className="la-zillow-check"
+                aria-label={`Select ${job.title}`}
+                checked={checked.has(job.jobId)}
+                onChange={() => toggleChecked(job.jobId)}
+              />
+            ),
+          },
+          {
+            field: 'title',
+            header: 'Job',
+            cell: (job) => (
+              <>
+                <strong className="la-result-ellipsis" title={job.title}>
+                  {job.title}
+                </strong>
+                <small className="la-scraper-jobs-date">
+                  Sent {new Date(job.createdAt).toLocaleString()}
+                </small>
+              </>
+            ),
+          },
+          {
+            field: 'state',
+            header: 'Status',
+            cell: (job) => (
+              <span className={`la-scraper-state${jobTone(job.state)}`} title={job.message}>
+                {JOB_STATE_LABELS[job.state]}
+              </span>
+            ),
+          },
+          {
+            field: 'locations',
+            header: 'Locations',
+            cell: (job) =>
+              `${job.locationsDone.toLocaleString()} of ${job.locations.toLocaleString()}`,
+          },
+          { field: 'agents', header: 'Agents', cell: (job) => job.agents.toLocaleString() },
+          {
+            field: 'actions',
+            header: '',
+            className: 'la-scraper-jobs-actions',
+            cell: (job) => (
+              <button
+                type="button"
+                className="la-scraper-action"
+                onClick={() => {
+                  setOpenRunId(job.runId)
+                  show('results')
+                }}
+              >
+                <Icon name="search" size={14} /> Open results
+              </button>
+            ),
+          },
+        ]}
+      />
+      {helpOpen ? (
+        <div className="la-zillow-modal-backdrop" onClick={() => setHelpOpen(false)}>
+          <div
+            className="la-zillow-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Install LeadsGhr Zillow"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="la-zillow-modal-close"
+              aria-label="Close"
+              onClick={() => setHelpOpen(false)}
+            >
+              <Icon name="close" size={16} />
+            </button>
+            <BentoTile
+              className="la-ext-install"
+              title="Install LeadsGhr Zillow"
+              art={
+                <ExtensionInstallSteps
+                  firstStep="Select Install LeadsGhr Zillow below"
+                  lastStep="Choose its data folder on its page"
+                />
+              }
+            >
+              Select Install LeadsGhr Zillow, then load the folder it shows (in the LeadsGhr folder)
+              in a Chrome profile kept for this. To update, install again and press Reload in
+              chrome://extensions. Python for reading agent profiles: Preferences → Zillow → Python.
+              <span className="la-zillow-install">
+                <Button type="button" onClick={() => void installExtension()}>
+                  <Icon name="download" size={16} /> Install LeadsGhr Zillow
+                </Button>
+              </span>
+              {message ? <span className="la-zillow-modal-note">{message}</span> : null}
+            </BentoTile>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

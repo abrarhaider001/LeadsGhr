@@ -11386,3 +11386,77 @@ a {
     animation: none;
   }
 }
+
+/* Zillow Scraper page (packages/app/src/zillow-page.tsx): tab bar (Exports style), search toolbar, archive checkboxes, and the install window (the install bento tile). */
+.la-zillow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.la-zillow-toolbar {
+  flex: 1;
+  justify-content: flex-end;
+  margin: 0;
+}
+.la-zillow-toolbar input {
+  flex: 0 1 320px;
+}
+.la-choice-toolbar .la-zillow-archive {
+  width: auto;
+  min-height: var(--ui-control-height-md);
+  padding: 0 var(--ui-space-3);
+}
+.la-zillow-check-cell {
+  width: var(--ui-space-10);
+}
+.la-zillow-check {
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  accent-color: var(--ui-color-primary);
+  cursor: pointer;
+}
+.la-scraper-jobs-table tr.is-checked td {
+  background: var(--ui-color-primary-subtle);
+}
+.la-zillow-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-6);
+  background: var(--ui-color-overlay);
+}
+.la-zillow-modal {
+  position: relative;
+  display: grid;
+  width: min(560px, 100%);
+  min-height: 460px;
+  border-radius: var(--ui-radius-2xl);
+  box-shadow: var(--ui-shadow-lg);
+}
+.la-zillow-modal > .la-bento-tile {
+  min-height: inherit;
+}
+.la-zillow-modal-close {
+  position: absolute;
+  top: var(--ui-space-3);
+  right: var(--ui-space-3);
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-control-height-sm);
+  height: var(--ui-control-height-sm);
+  border: 0;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text);
+  cursor: pointer;
+}
+.la-zillow-modal-note {
+  display: block;
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}

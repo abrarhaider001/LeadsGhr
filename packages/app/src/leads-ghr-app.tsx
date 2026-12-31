@@ -784,7 +784,7 @@ export function LeadsGhrApp() {
                   </>
                 ) : (
                   <>
-                    <Icon name="play" size={16} /> Start scraping
+                    <Icon name="add" size={16} /> Add Job
                   </>
                 )}
               </Button>
