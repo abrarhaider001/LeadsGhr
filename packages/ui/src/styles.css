@@ -10813,15 +10813,6 @@ a {
   margin-top: var(--ui-space-2);
 }
 
-/* Zillow Scraper: location picker and coverage report under the tiles. */
-.la-zillow-coverage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-4);
-}
-.la-zillow-more {
-  align-self: center;
-}
 /* Zillow results: the description on the left and the run state on the right, one line. */
 .la-zillow-status-line {
   display: flex;

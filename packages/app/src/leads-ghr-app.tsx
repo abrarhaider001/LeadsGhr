@@ -728,9 +728,13 @@ export function LeadsGhrApp() {
       </aside>
       <main className="la-main">
         <PageHeader
-          title={page === 'New Search' && searchStep === 'locations' ? 'Location' : (pageTitles[page] ?? page)}
+          title={
+            (page === 'New Search' && searchStep === 'locations') || (page === 'Zillow Scraper' && zillowView === 'locations')
+              ? 'Location'
+              : (pageTitles[page] ?? page)
+          }
           subtitle={
-            page === 'New Search' && searchStep === 'locations'
+            (page === 'New Search' && searchStep === 'locations') || (page === 'Zillow Scraper' && zillowView === 'locations')
               ? 'Choose locations from the selected states.'
               : descriptions[page]
           }

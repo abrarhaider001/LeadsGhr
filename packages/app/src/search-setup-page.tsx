@@ -67,8 +67,8 @@ const nicheMatchesFilter = (name: string, filter: NicheFilter) => {
   const group = nicheFilters.find((item) => item.id === filter)
   return Boolean(
     group &&
-      'categories' in group &&
-      (group.categories as readonly string[]).includes(nicheGroup(name)),
+    'categories' in group &&
+    (group.categories as readonly string[]).includes(nicheGroup(name)),
   )
 }
 
@@ -163,7 +163,7 @@ const choiceLabel = (value: string) =>
       ? word
       : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
   )
-const choiceGrid =
+export const choiceGrid =
   'grid grid-cols-2 items-stretch gap-(--ui-space-1-5) sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5'
 const tileClass =
   'inline-flex min-h-(--ui-control-height-sm) max-w-full items-center gap-(--ui-space-1-5) rounded-(--ui-radius-md) border px-(--ui-space-2) py-(--ui-space-1) text-left text-(length:--ui-text-2xs) leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer'
@@ -276,9 +276,12 @@ export function ChoiceCard({
   filters,
   children,
   empty,
+  hideSearch = false,
 }: {
   title: string
   description: string
+  /** Hides the search box (Zillow's By page and By number selection methods). */
+  hideSearch?: boolean
   query: string
   onQuery(value: string): void
   queryLabel: string
@@ -299,7 +302,7 @@ export function ChoiceCard({
           </p>
         </div>
         <div className="flex shrink-0 flex-nowrap items-center gap-(--ui-space-2)">
-          <div className="relative w-56">
+          <div className={hideSearch ? 'hidden' : 'relative w-56'}>
             <span className="pointer-events-none absolute top-1/2 left-(--ui-space-3) -translate-y-1/2 text-muted-foreground">
               <Icon name="search" size={14} />
             </span>

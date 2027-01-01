@@ -8,11 +8,16 @@ import type {
   ZillowJobSummary,
   ZillowScrapeProgress,
 } from '@leadsghr/schemas'
-import { ZillowCoveragePicker, type CoverageInventory } from './zillow-coverage-picker'
+import {
+  ZillowLocationsStep,
+  ZillowStatesStep,
+  type CoverageInventory,
+} from './zillow-coverage-picker'
 import { ZillowResultsView } from './zillow-results-view'
 import { ExtensionInstallSteps } from './extension-install-steps'
 
-export type ZillowView = 'overview' | 'setup' | 'results'
+/** overview (job list), setup (Add Job step 1: states), locations (step 2), results. */
+export type ZillowView = 'overview' | 'setup' | 'locations' | 'results'
 
 export type ZillowStatus = {
   /** Changes whenever saved agents or profiles change (the results table reloads). */
@@ -106,6 +111,8 @@ export function ZillowPage({
   const [view, setView] = useState<ZillowView>('overview')
   const [inventory, setInventory] = useState<CoverageInventory | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  /** The states chosen in Add Job's first step. */
+  const [states, setStates] = useState<string[]>([])
   const [summary, setSummary] = useState<ZillowCoverageSummary | null>(null)
   const [jobs, setJobs] = useState<ZillowJobSummary[] | null>(null)
   /** The run whose results are open (a job from the table, or the job just sent). */
@@ -173,7 +180,7 @@ export function ZillowPage({
   async function toggle() {
     setMessage('')
     // Overview: Add Job opens the setup view (states, locations, coverage).
-    if (view !== 'setup' && !status.open) {
+    if (view !== 'locations' && !status.open) {
       show('setup')
       return
     }
@@ -287,7 +294,7 @@ export function ZillowPage({
 
   useEffect(() => {
     if (!backRef) return
-    backRef.current = () => show('overview')
+    backRef.current = () => show(view === 'locations' ? 'setup' : 'overview')
     return () => {
       backRef.current = null
     }
@@ -303,37 +310,35 @@ export function ZillowPage({
         preferences={preferences}
       />
     )
-  if (view === 'setup')
+  if (view === 'setup' || view === 'locations')
     return (
-      <section className="la-ext-page">
+      // Same wrapper as New Search, so the footer (Select locations, the pager and Add Job) sits at the bottom.
+      <section className="la-search-setup">
         {message ? (
           <p className="la-mailer-status la-scraper-error" role="status">
             {message}
           </p>
         ) : null}
-        <p className="la-mailer-status">
-          Start sends the chosen locations to LeadsGhr Zillow, the Chrome extension, as a job. Start
-          it there; the agents appear in the results here as each page is read.
-        </p>
-        {inventory ? (
-          <ZillowCoveragePicker
+        {!inventory ? (
+          <p className="la-mailer-status">Loading the US location inventory…</p>
+        ) : view === 'setup' ? (
+          <ZillowStatesStep
             inventory={inventory}
+            states={states}
+            onStates={setStates}
             selected={selected}
             onSelected={setSelected}
+            onNext={() => show('locations')}
           />
         ) : (
-          <p className="la-mailer-status">Loading the US location inventory…</p>
+          <ZillowLocationsStep
+            inventory={inventory}
+            states={states}
+            selected={selected}
+            onSelected={setSelected}
+            onStart={() => void toggle()}
+          />
         )}
-        <div className="la-search-start">
-          <p className="la-choice-footnote">
-            {selected.size
-              ? `${selected.size.toLocaleString()} ${selected.size === 1 ? 'location' : 'locations'} selected.`
-              : 'Select at least one state and location.'}
-          </p>
-          <button type="button" disabled={!selected.size} onClick={() => void toggle()}>
-            Start
-          </button>
-        </div>
       </section>
     )
 
