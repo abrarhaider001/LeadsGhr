@@ -142,15 +142,15 @@ function Popup() {
           <div className="sc-empty-line">
             <b>No saved jobs yet</b>
             <span>
-              In LeadsGhr, open <b>Zillow Scraper</b>, select <b>Start scraping</b>, choose the states and locations, then
+              In LeadsGhr, open <b>Zillow Scraper</b>, select <b>Add Job</b>, choose the states and locations, then
               select <b>Start</b>. Each job you send is saved here.
             </span>
           </div>
         ) : (
           <>
             <section>
-              <h2 className="sc-section-title" id="job-label">
-                Job
+              <h2 className="sc-section-title" id="job-label" title={`${jobs.length} saved ${jobs.length === 1 ? 'job' : 'jobs'}`}>
+                Job · {jobs.length}
               </h2>
               <JobSelect
                 labelledBy="job-label"
@@ -162,11 +162,7 @@ function Popup() {
                   void show(id)
                 }}
               />
-              <p className="sc-job-line">
-                {jobs.length} saved {jobs.length === 1 ? 'job' : 'jobs'}
-                {job ? ` · sent ${new Date(job.createdAt).toLocaleDateString()}` : ''}
-                {running && !active ? ' · another job is running' : ''}
-              </p>
+              {running && !active ? <p className="sc-job-line">Another job is running</p> : null}
             </section>
             {job && (
               <section className="sc-summary">

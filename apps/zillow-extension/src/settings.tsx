@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LicenseGate } from '@leadsghr/license/extension'
 import {
+  US_STATE_NAMES,
   zillowReadFile,
   zillowReadStatsSchema,
   type ZillowJob,
@@ -40,8 +41,9 @@ import {
 type JobSummary = { progress: StoredProgress | null; done: Set<number> }
 
 const noCounts: Counts = { agents: 0, withAgents: 0, noAgents: 0, perLocation: {} }
+/** The job's states by full name (Florida, Arizona), as in the job name. */
 const statesOf = (job: ZillowJob) =>
-  [...new Set(job.locations.map((location) => location.key.split('|')[0]))].join(', ')
+  [...new Set(job.locations.map((location) => location.key.split('|')[0]!))].map((code) => US_STATE_NAMES[code] ?? code).join(', ')
 
 /**
  * The LeadsGhr Zillow page (the gear), laid out like LeadsGhr Scraper's settings page: the data folder, the saved jobs
@@ -312,11 +314,7 @@ function Settings() {
         <h1>LeadsGhr Zillow</h1>
       </header>
       <p className="sc-settings-lead">
-        Runs the Zillow locations sent from LeadsGhr's Zillow Scraper: opens each location's public
-        agent list, reads every results page, and when Zillow stops one search at 375 agents
-        continues with narrower name, price, specialty, and language searches. It saves the agents
-        for the LeadsGhr desktop app. Every job you send is saved in the list below; pick one, then
-        start, pause, and stop it from the toolbar popup or here.
+        Reads the public Zillow agent lists for the jobs sent from LeadsGhr and saves the agents for the desktop app.
       </p>
 
       <section className="sc-panel">
