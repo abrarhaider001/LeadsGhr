@@ -33,6 +33,10 @@ export type IconName =
   | 'edit'
   | 'eye'
   | 'trash'
+  | 'archive'
+  | 'restore'
+  | 'help'
+  | 'close'
 const paths: Record<IconName, ReactNode> = {
   selectAll: (
     <>
@@ -199,6 +203,14 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 11v5m0-8h.01" />
+    </>
+  ),  close: <path d="M6 6l12 12M18 6 6 18" />,
+  archive: <path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4" />,
+  restore: <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3M12 17h.01" />
     </>
   ),
 }

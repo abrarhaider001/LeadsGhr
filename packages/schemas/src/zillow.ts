@@ -547,12 +547,39 @@ export const zillowJobListSchema = z.object({
 export type ZillowJobList = z.infer<typeof zillowJobListSchema>
 
 /** The jobs in a jobs.json file (anything unreadable is left out). */
+/** U.S. state abbreviations (Zillow locations) to the names New Search uses, so both count toward one state. */
+export const US_STATE_NAMES: Record<string, string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',
+  DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',
+  IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana',
+  NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York',
+  NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
+  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
+  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+}
+
+/**
+ * A Zillow job's name: the full state names and the location count, "Florida · 72 locations" (at most two state
+ * names, then "+n"). Built from the job's locations, so older jobs get the same name.
+ */
+export function zillowJobTitle(job: Pick<ZillowJob, 'locations'>): string {
+  const states = [...new Set(job.locations.map((location) => location.key.split('|')[0]!))].map(
+    (code) => US_STATE_NAMES[code] ?? code,
+  )
+  const shown = states.length > 2 ? `${states.slice(0, 2).join(', ')} +${states.length - 2}` : states.join(', ')
+  const count = job.locations.length
+  return [shown, `${count.toLocaleString()} ${count === 1 ? 'location' : 'locations'}`]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export function readZillowJobs(value: unknown): ZillowJob[] {
   const list = z.object({ jobs: z.array(z.unknown()) }).safeParse(value)
   if (!list.success) return []
   return list.data.jobs.flatMap((item) => {
     const job = zillowJobSchema.safeParse(item)
-    return job.success ? [job.data] : []
+    return job.success ? [{ ...job.data, title: zillowJobTitle(job.data) }] : []
   })
 }
 
@@ -603,6 +630,74 @@ export const zillowExtResultSchema = z.object({
 })
 export type ZillowExtResult = z.infer<typeof zillowExtResultSchema>
 
+/** A job's numbers, counted by LeadsGhr Zillow itself from its own results files (no desktop app needed). */
+export type ZillowJobStats = {
+  /** Every agent card saved, location by location (the same agent may be listed in several locations). */
+  listings: number
+  /** Different Zillow profile links. */
+  agents: number
+  duplicates: number
+  /** Different agents whose profile was read in this job. */
+  profiles: number
+  withEmail: number
+  withoutEmail: number
+  /** Agents whose profile has not been read yet. */
+  queued: number
+  /** Agents saved per location index. */
+  perLocation: Record<number, number>
+  /** Finished locations that listed agents, and that listed none. */
+  withAgents: number
+  noAgents: number
+  /** Location indexes whose results file says it is complete. */
+  completed: number[]
+}
+
+/** Counts a job's numbers from its results files (one per location; unreadable files are skipped). */
+export function zillowJobStatsFromResults(files: unknown[]): ZillowJobStats {
+  const agents = new Set<string>()
+  const profiles = new Map<string, string>()
+  const perLocation: Record<number, number> = {}
+  const completed: number[] = []
+  let listings = 0
+  let withAgents = 0
+  let noAgents = 0
+  for (const file of files) {
+    const parsed = zillowExtResultSchema.safeParse(file)
+    if (!parsed.success) continue
+    const result = parsed.data
+    listings += result.cards.length
+    perLocation[result.index] = result.cards.length
+    for (const card of result.cards) agents.add(card.profileUrl)
+    for (const profile of result.profiles) profiles.set(profile.profileUrl, profile.email.trim())
+    if (result.complete) {
+      completed.push(result.index)
+      if (result.outcome === 'agents') withAgents++
+      if (result.outcome === 'none') noAgents++
+    }
+  }
+  const read = [...profiles.entries()].filter(([url]) => agents.has(url))
+  const withEmail = read.filter(([, email]) => email !== '').length
+  return {
+    listings,
+    agents: agents.size,
+    duplicates: Math.max(0, listings - agents.size),
+    profiles: read.length,
+    withEmail,
+    withoutEmail: read.length - withEmail,
+    queued: Math.max(0, agents.size - read.length),
+    perLocation,
+    withAgents,
+    noAgents,
+    completed: completed.sort((a, b) => a - b),
+  }
+}
+
+/**
+ * Jobs archived in LeadsGhr Zillow (written by the extension): hidden from the job list, with their results kept and
+ * still imported by the desktop app. An archived job can be restored to the list.
+ */
+export const ZILLOW_ARCHIVED_FILE = 'jobs-archived.json'
+
 /** Jobs removed from LeadsGhr Zillow's list (written by the extension); the desktop keeps their runs and agents. */
 export const ZILLOW_REMOVED_FILE = 'jobs-removed.json'
 export const zillowRemovedJobsSchema = z.object({ version: z.literal(ZILLOW_EXT_FORMAT_VERSION), ids: z.array(z.string().uuid()).max(500) })
@@ -646,7 +741,35 @@ export type ZillowJobSummary = {
   message: string
   /** Different agents saved for the job's run. */
   agents: number
+  /** Archived in the desktop app or the extension (jobs-archived.json): hidden from the job list, results kept. */
+  archived: boolean
 }
+
+/** One location of a job, for the desktop job details panel (IPC leadsghr:zillow:job-detail). */
+export type ZillowJobDetailLocation = {
+  index: number
+  label: string
+  url: string
+  /** Agent cards saved for this location. */
+  agents: number
+  status: 'done' | 'no-agents' | 'reading' | 'paused' | 'blocked' | 'waiting'
+}
+export type ZillowJobDetail = {
+  jobId: string
+  title: string
+  createdAt: string
+  states: string[]
+  state: ZillowJobSummary['state']
+  message: string
+  profileMode: ZillowProfileMode
+  locations: ZillowJobDetailLocation[]
+}
+export const zillowJobDetailInputSchema = z.object({ jobId: z.string().uuid() })
+/** Changes how one job reads agent profiles (desktop IPC leadsghr:zillow:profile-mode); saved in jobs.json. */
+export const zillowJobProfileModeSchema = z.object({ jobId: z.string().uuid(), mode: z.enum(ZILLOW_PROFILE_MODES) })
+
+/** Archive or restore jobs (desktop IPC leadsghr:zillow:archive); written to jobs-archived.json, shared with the extension. */
+export const zillowArchiveInputSchema = z.object({ jobIds: z.array(z.string().uuid()).min(1).max(500), archived: z.boolean() })
 
 /*
  * Agent profiles (https://www.zillow.com/profile/<id>). LeadsGhr Zillow reads the profile's summary block (the one

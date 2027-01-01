@@ -7,12 +7,20 @@ import robotsParser from 'robots-parser'
 import {
   visibleZillowJobs,
   ZILLOW_REMOVED_FILE,
+  ZILLOW_ARCHIVED_FILE,
+  zillowArchiveInputSchema,
+  zillowJobDetailInputSchema,
+  zillowJobProfileModeSchema,
+  readZillowJobs,
+  US_STATE_NAMES,
+  zillowRemovedJobsSchema,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
   ZILLOW_MAX_JOBS,
   zillowAgentDirectoryUrl,
   zillowExtProgressSchema,
   zillowExtResultSchema,
+  zillowJobTitle,
   zillowLocationLabel,
   zillowProgressFile,
   zillowReadFile,
@@ -22,6 +30,8 @@ import {
   type ZillowJob,
   type ZillowJobList,
   type ZillowJobSummary,
+  type ZillowJobDetail,
+  type ZillowJobDetailLocation,
   type ZillowProfileWorkStatus,
   zillowProfileRunSchema,
   type ZillowScrapeProgress,
@@ -127,6 +137,12 @@ async function writeJson(name: string, value: unknown) {
 const savedJobs = async (): Promise<ZillowJob[]> =>
   visibleZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)), await readJson(join(dataFolder(), ZILLOW_REMOVED_FILE)))
 
+/** Ids of archived jobs (jobs-archived.json, shared with the extension: archived in either place counts in both). */
+async function archivedIds(): Promise<Set<string>> {
+  const parsed = zillowRemovedJobsSchema.safeParse(await readJson(join(dataFolder(), ZILLOW_ARCHIVED_FILE)))
+  return new Set(parsed.success ? parsed.data.ids : [])
+}
+
 /**
  * Zillow's robots.txt, read once and reused for a day (it changes rarely). Each location's address is checked against
  * it before it is added to a job.
@@ -146,11 +162,6 @@ async function robotsRules() {
 }
 
 /** "AL, GA · 12 locations" from the locations' states. */
-function jobTitle(states: string[], count: number) {
-  const unique = [...new Set(states)]
-  const shown = unique.length > 3 ? `${unique.slice(0, 3).join(', ')} +${unique.length - 3}` : unique.join(', ')
-  return `${shown} · ${count.toLocaleString()} ${count === 1 ? 'location' : 'locations'}`
-}
 
 const STATE_MAP: Record<ZillowExtProgress['state'], ZillowScrapeProgress['state']> = {
   running: 'running',
@@ -315,10 +326,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       id: randomUUID(),
       runId,
       createdAt: new Date().toISOString(),
-      title: jobTitle(
-        locations.map((location) => location.key.split('|')[0]!),
-        locations.length,
-      ),
+      title: zillowJobTitle({ locations }),
       locations,
       // The pauses chosen in Preferences → Zillow → Zillow timing, kept with the job.
       pacing: {
@@ -347,6 +355,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
   ipcMain.handle('leadsghr:zillow:list-jobs', async (event): Promise<ZillowJobSummary[]> => {
     owner(event)
     const summaries: ZillowJobSummary[] = []
+    const archived = await archivedIds()
     for (const job of await savedJobs()) {
       const run = store.summary(job.runId)
       if (!run) continue
@@ -361,9 +370,87 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         state: ext.success ? ext.data.state : 'not-started',
         message: ext.success ? ext.data.message : 'Sent to LeadsGhr Zillow. Start it there.',
         agents: store.agentCount(job.runId),
+        archived: archived.has(job.id),
       })
     }
     return summaries
+  })
+  /** One job's details and every location with its status and agents, for the job details panel. */
+  ipcMain.handle('leadsghr:zillow:job-detail', async (event, input: unknown): Promise<ZillowJobDetail | null> => {
+    owner(event)
+    const { jobId } = zillowJobDetailInputSchema.parse(input)
+    const job = (await savedJobs()).find((item) => item.id === jobId)
+    if (!job) return null
+    const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
+    const progress = ext.success ? ext.data : null
+    const folder = join(dataFolder(), 'results', job.id)
+    const files = existsSync(folder) ? (await readdir(folder)).filter((name) => /^\d+\.json$/.test(name)) : []
+    const found = new Map<number, { agents: number; complete: boolean; none: boolean }>()
+    for (const name of files) {
+      const parsed = zillowExtResultSchema.safeParse(await readJson(join(folder, name)))
+      if (!parsed.success || parsed.data.jobId !== job.id) continue
+      found.set(Number.parseInt(name, 10), {
+        agents: parsed.data.cards.length,
+        complete: parsed.data.complete,
+        none: parsed.data.outcome === 'none',
+      })
+    }
+    const live = progress?.state === 'running' || progress?.state === 'waiting'
+    return {
+      jobId: job.id,
+      title: job.title,
+      createdAt: job.createdAt,
+      states: [...new Set(job.locations.map((location) => location.key.split('|')[0]!))].map(
+        (code) => US_STATE_NAMES[code] ?? code,
+      ),
+      state: progress?.state ?? 'not-started',
+      message: progress?.message ?? 'Sent to LeadsGhr Zillow. Start it there.',
+      profileMode: job.pacing.profileMode,
+      locations: job.locations.map((location) => {
+        const result = found.get(location.index)
+        const here = progress?.current === location.index
+        const status: ZillowJobDetailLocation['status'] = result?.complete
+          ? result.none
+            ? 'no-agents'
+            : 'done'
+          : here && progress?.state === 'blocked'
+            ? 'blocked'
+            : here && live
+              ? 'reading'
+              : here && progress && progress.state !== 'finished'
+                ? 'paused'
+                : 'waiting'
+        return { index: location.index, label: location.label, url: location.url, agents: result?.agents ?? 0, status }
+      }),
+    }
+  })
+  /**
+   * Changes how a job reads agent profiles: the Python script (batches) or LeadsGhr Zillow after each page. Only that
+   * job's entry in jobs.json changes (removed jobs stay in the file); a running job uses the new mode from its next start.
+   */
+  ipcMain.handle('leadsghr:zillow:profile-mode', async (event, input: unknown) => {
+    owner(event)
+    const { jobId, mode } = zillowJobProfileModeSchema.parse(input)
+    const jobs = readZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)))
+    const job = jobs.find((item) => item.id === jobId)
+    if (!job) throw new Error('This job is no longer in the job list.')
+    job.pacing = { ...job.pacing, profileMode: mode }
+    const list: ZillowJobList = { version: ZILLOW_EXT_FORMAT_VERSION, jobs }
+    await writeJson(ZILLOW_JOBS_FILE, list)
+    return true
+  })
+  /** Archives or restores jobs: hidden from the job list here and in the extension; their results stay. */
+  ipcMain.handle('leadsghr:zillow:archive', async (event, input: unknown) => {
+    owner(event)
+    const { jobIds, archived } = zillowArchiveInputSchema.parse(input)
+    const ids = await archivedIds()
+    for (const id of jobIds) {
+      if (archived) ids.add(id)
+      else ids.delete(id)
+    }
+    await mkdir(dataFolder(), { recursive: true })
+    await writeJson(ZILLOW_ARCHIVED_FILE, { version: ZILLOW_EXT_FORMAT_VERSION, ids: [...ids].slice(-500) })
+    return true
   })
   /** Reads the profiles of a run's agents that have none yet (also after a stop or Zillow's check page). */
   ipcMain.handle('leadsghr:zillow:profiles:start', (event, input: unknown) => {
