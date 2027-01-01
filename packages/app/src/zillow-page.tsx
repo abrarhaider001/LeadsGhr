@@ -32,6 +32,10 @@ type ZillowBridge = {
   listZillowJobs(): Promise<ZillowJobSummary[]>
   archiveZillowJobs(input: { jobIds: string[]; archived: boolean }): Promise<boolean>
   zillowJobDetail(input: { jobId: string }): Promise<ZillowJobDetail | null>
+  setZillowProfileMode(input: {
+    jobId: string
+    mode: ZillowJobDetail['profileMode']
+  }): Promise<boolean>
   launchZillow(input: { runId: string }): Promise<ZillowStatus>
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
@@ -124,6 +128,44 @@ export function ZillowPage({
   /** The job whose details side panel is open, and its loaded details (refreshed while open). */
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detail, setDetail] = useState<ZillowJobDetail | null>(null)
+  const [profileNote, setProfileNote] = useState('')
+  const [editingProfile, setEditingProfile] = useState(false)
+
+  /** Saves the job's profile reading mode; a running job uses it from its next start. */
+  async function changeProfileMode(mode: ZillowJobDetail['profileMode']) {
+    if (!detail || mode === detail.profileMode) {
+      setEditingProfile(false)
+      return
+    }
+    try {
+      const api = bridge()
+      if (!api?.setZillowProfileMode || !api.zillowJobDetail)
+        throw new Error(
+          'Could not save: restart LeadsGhr (stop pnpm dev and start it again), then try again.',
+        )
+      await api.setZillowProfileMode({ jobId: detail.jobId, mode })
+      // Read it back, so the panel shows what jobs.json now says.
+      const saved = await api.zillowJobDetail({ jobId: detail.jobId })
+      if (saved?.profileMode !== mode)
+        throw new Error('Could not save the change to the job. Try again.')
+      setDetail(saved)
+      setEditingProfile(false)
+      setProfileNote(
+        detail.state === 'running' || detail.state === 'waiting'
+          ? 'Saved. The running job uses it after you pause and start it again.'
+          : mode === 'python'
+            ? 'Saved. The Python script reads the profiles of new pages.'
+            : 'Saved. LeadsGhr Zillow reads the profiles after each page.',
+      )
+    } catch (error) {
+      const text = String(error)
+      setProfileNote(
+        /No handler registered/.test(text)
+          ? 'Could not save: restart LeadsGhr (stop pnpm dev and start it again), then try again.'
+          : text.replace(/^Error:\s*(Error invoking remote method '[^']+': )?(Error: )?/, ''),
+      )
+    }
+  }
   const refreshRef = useRef<() => void>(() => {})
 
   const apply = (next: ZillowStatus) => {
@@ -240,6 +282,8 @@ export function ZillowPage({
   }
 
   useEffect(() => {
+    setProfileNote('')
+    setEditingProfile(false)
     if (!detailId) {
       setDetail(null)
       return
@@ -571,14 +615,55 @@ export function ZillowPage({
                     </dd>
                   </div>
                   <div>
-                    <dt>Profiles</dt>
+                    <dt className="la-zillow-fact-head">
+                      Profiles
+                      {!editingProfile ? (
+                        <button
+                          type="button"
+                          className="la-zillow-fact-edit"
+                          aria-label="Change how agent profiles are read"
+                          title="Change how agent profiles are read"
+                          onClick={() => setEditingProfile(true)}
+                        >
+                          <Icon name="edit" size={14} />
+                        </button>
+                      ) : null}
+                    </dt>
                     <dd>
-                      {detail.profileMode === 'python'
-                        ? 'Read with Python'
-                        : 'Read by the extension after each page'}
+                      {!editingProfile ? (
+                        detail.profileMode === 'python' ? (
+                          'Read with Python'
+                        ) : (
+                          'Read by the Chrome extension after each page'
+                        )
+                      ) : (
+                        <span
+                          className="la-zillow-profile-options"
+                          role="radiogroup"
+                          aria-label="How agent profiles are read"
+                        >
+                          {(
+                            [
+                              ['python', 'Read with Python'],
+                              ['after-each-page', 'Read by the Chrome extension after each page'],
+                            ] as const
+                          ).map(([value, label]) => (
+                            <label key={value}>
+                              <input
+                                type="radio"
+                                name="la-zillow-profile-mode"
+                                checked={detail.profileMode === value}
+                                onChange={() => void changeProfileMode(value)}
+                              />
+                              {label}
+                            </label>
+                          ))}
+                        </span>
+                      )}
                     </dd>
                   </div>
                 </dl>
+                {profileNote ? <p className="la-zillow-detail-message">{profileNote}</p> : null}
                 <p className="la-zillow-detail-message">{detail.message}</p>
                 <h3 className="la-zillow-detail-subhead">Locations</h3>
                 <div className="la-zillow-detail-table">

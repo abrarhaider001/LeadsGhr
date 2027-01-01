@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('leadsGhrDesktop', {
   listZillowJobs: () => ipcRenderer.invoke('leadsghr:zillow:list-jobs'),
   archiveZillowJobs: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:archive', input),
   zillowJobDetail: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:job-detail', input),
+  setZillowProfileMode: (input: unknown) => ipcRenderer.invoke('leadsghr:zillow:profile-mode', input),
   installZillowExtension: () => ipcRenderer.invoke('leadsghr:zillow:install-extension'),
   dashboardStats: () => ipcRenderer.invoke('leadsghr:dashboard:stats'),
   pythonStatus: () => ipcRenderer.invoke('leadsghr:python:status'),

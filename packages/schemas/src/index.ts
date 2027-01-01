@@ -157,7 +157,7 @@ export const desktopPreferencesSchema = z.object({
   /** When LeadsGhr Zillow opens agents' profiles, and the pause between two profiles (seconds, about). */
   zillowProfileMode: z
     .preprocess((value) => (value === undefined ? value : upgradeZillowProfileMode(value)), z.enum(ZILLOW_PROFILE_MODES))
-    .default('python'),
+    .default('after-each-page'),
   /** Desktop profile workers: how many tabs read profiles at once, and whether their Chrome window is shown. */
   zillowProfileWorkers: z
     .preprocess(
@@ -248,7 +248,7 @@ export const defaultDesktopPreferences: DesktopPreferences = {
   zillowFieldTotalSales: false,
   zillowFieldAveragePrice: false,
   zillowFieldExperience: false,
-  zillowProfileMode: 'python',
+  zillowProfileMode: 'after-each-page',
   zillowProfileWorkers: 1,
   zillowProfileShowChrome: true,
   zillowProfileShowTerminal: true,

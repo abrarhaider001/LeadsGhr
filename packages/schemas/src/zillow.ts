@@ -761,10 +761,12 @@ export type ZillowJobDetail = {
   states: string[]
   state: ZillowJobSummary['state']
   message: string
-  profileMode: string
+  profileMode: ZillowProfileMode
   locations: ZillowJobDetailLocation[]
 }
 export const zillowJobDetailInputSchema = z.object({ jobId: z.string().uuid() })
+/** Changes how one job reads agent profiles (desktop IPC leadsghr:zillow:profile-mode); saved in jobs.json. */
+export const zillowJobProfileModeSchema = z.object({ jobId: z.string().uuid(), mode: z.enum(ZILLOW_PROFILE_MODES) })
 
 /** Archive or restore jobs (desktop IPC leadsghr:zillow:archive); written to jobs-archived.json, shared with the extension. */
 export const zillowArchiveInputSchema = z.object({ jobIds: z.array(z.string().uuid()).min(1).max(500), archived: z.boolean() })

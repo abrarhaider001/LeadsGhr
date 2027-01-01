@@ -10,6 +10,8 @@ import {
   ZILLOW_ARCHIVED_FILE,
   zillowArchiveInputSchema,
   zillowJobDetailInputSchema,
+  zillowJobProfileModeSchema,
+  readZillowJobs,
   US_STATE_NAMES,
   zillowRemovedJobsSchema,
   ZILLOW_EXT_FORMAT_VERSION,
@@ -421,6 +423,21 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
         return { index: location.index, label: location.label, url: location.url, agents: result?.agents ?? 0, status }
       }),
     }
+  })
+  /**
+   * Changes how a job reads agent profiles: the Python script (batches) or LeadsGhr Zillow after each page. Only that
+   * job's entry in jobs.json changes (removed jobs stay in the file); a running job uses the new mode from its next start.
+   */
+  ipcMain.handle('leadsghr:zillow:profile-mode', async (event, input: unknown) => {
+    owner(event)
+    const { jobId, mode } = zillowJobProfileModeSchema.parse(input)
+    const jobs = readZillowJobs(await readJson(join(dataFolder(), ZILLOW_JOBS_FILE)))
+    const job = jobs.find((item) => item.id === jobId)
+    if (!job) throw new Error('This job is no longer in the job list.')
+    job.pacing = { ...job.pacing, profileMode: mode }
+    const list: ZillowJobList = { version: ZILLOW_EXT_FORMAT_VERSION, jobs }
+    await writeJson(ZILLOW_JOBS_FILE, list)
+    return true
   })
   /** Archives or restores jobs: hidden from the job list here and in the extension; their results stay. */
   ipcMain.handle('leadsghr:zillow:archive', async (event, input: unknown) => {
