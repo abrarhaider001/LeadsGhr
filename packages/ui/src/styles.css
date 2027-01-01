@@ -11460,3 +11460,87 @@ a {
   margin-top: var(--ui-space-2);
   font-size: var(--ui-text-sm);
 }
+/* Zillow Scraper job details: the ? button shown on row hover, and the side panel with the job's facts and locations. */
+.la-zillow-locations-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.la-zillow-info {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-space-7);
+  height: var(--ui-space-7);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-primary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ui-duration-fast) ease;
+}
+.la-scraper-jobs-table tr:hover .la-zillow-info,
+.la-zillow-info:focus-visible {
+  opacity: 1;
+}
+.la-zillow-info:hover {
+  background: var(--ui-color-primary-soft);
+}
+.la-niche-panel.la-zillow-detail {
+  width: min(720px, 100vw);
+  overflow-y: auto;
+}
+.la-zillow-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  margin: 0;
+}
+.la-zillow-facts div {
+  padding: var(--ui-space-3);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface-subtle);
+}
+.la-zillow-facts dt {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+}
+.la-zillow-facts dd {
+  margin: var(--ui-space-1) 0 0;
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-detail-message {
+  margin: 0;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.la-zillow-detail-subhead {
+  margin: var(--ui-space-2) 0 0;
+  font-size: var(--ui-text-lg);
+}
+.la-zillow-detail-table {
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  overflow: hidden;
+}
+.la-zillow-detail-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-text-sm);
+}
+.la-zillow-detail-table th {
+  padding: var(--ui-space-3);
+  background: var(--ui-color-primary-soft);
+  text-align: left;
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-detail-table td {
+  padding: var(--ui-space-3);
+  border-top: var(--ui-border);
+}
+.la-zillow-detail-path {
+  color: var(--ui-color-text-secondary);
+}

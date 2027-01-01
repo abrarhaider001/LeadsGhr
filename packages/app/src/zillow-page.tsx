@@ -3,6 +3,8 @@ import { BentoTile, Button, EmptyState, Icon, Table } from '@leadsghr/ui'
 import type {
   DesktopPreferences,
   ZillowCoverageSummary,
+  ZillowJobDetail,
+  ZillowJobDetailLocation,
   ZillowJobSummary,
   ZillowScrapeProgress,
 } from '@leadsghr/schemas'
@@ -24,6 +26,7 @@ export type ZillowStatus = {
 type ZillowBridge = {
   listZillowJobs(): Promise<ZillowJobSummary[]>
   archiveZillowJobs(input: { jobIds: string[]; archived: boolean }): Promise<boolean>
+  zillowJobDetail(input: { jobId: string }): Promise<ZillowJobDetail | null>
   launchZillow(input: { runId: string }): Promise<ZillowStatus>
   closeZillow(): Promise<ZillowStatus>
   zillowStatus(): Promise<ZillowStatus>
@@ -35,6 +38,21 @@ type ZillowBridge = {
 
 const bridge = () =>
   (window as Window & { leadsGhrDesktop?: Partial<ZillowBridge> }).leadsGhrDesktop
+
+const LOCATION_STATUS: Record<ZillowJobDetailLocation['status'], { label: string; tone: string }> =
+  {
+    done: { label: 'Done', tone: ' is-done' },
+    'no-agents': { label: 'No agents', tone: ' is-done' },
+    reading: { label: 'Reading', tone: '' },
+    paused: { label: 'Paused here', tone: ' is-warning' },
+    blocked: { label: 'Stopped by Zillow', tone: ' is-warning' },
+    waiting: { label: 'Waiting', tone: ' is-idle' },
+  }
+/** The end of a Zillow agent list address, like the extension shows it: …/alachua-fl/ */
+const shortZillowPath = (url: string) => {
+  const parts = url.split('/').filter(Boolean)
+  return `…/${parts[parts.length - 1] ?? ''}/`
+}
 
 const JOB_STATE_LABELS: Record<ZillowJobSummary['state'], string> = {
   'not-started': 'Not started',
@@ -96,6 +114,9 @@ export function ZillowPage({
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [helpOpen, setHelpOpen] = useState(false)
   const [query, setQuery] = useState('')
+  /** The job whose details side panel is open, and its loaded details (refreshed while open). */
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<ZillowJobDetail | null>(null)
   const refreshRef = useRef<() => void>(() => {})
 
   const apply = (next: ZillowStatus) => {
@@ -210,6 +231,28 @@ export function ZillowPage({
       )
     }
   }
+
+  useEffect(() => {
+    if (!detailId) {
+      setDetail(null)
+      return
+    }
+    let active = true
+    const load = () =>
+      void bridge()
+        ?.zillowJobDetail?.({ jobId: detailId })
+        .then((next) => active && setDetail(next))
+        .catch(() => undefined)
+    load()
+    const timer = window.setInterval(load, JOBS_REFRESH_MS)
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDetailId(null)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [detailId])
 
   useEffect(() => {
     if (!helpOpen) return
@@ -425,8 +468,23 @@ export function ZillowPage({
           {
             field: 'locations',
             header: 'Locations',
-            cell: (job) =>
-              `${job.locationsDone.toLocaleString()} of ${job.locations.toLocaleString()}`,
+            cell: (job) => (
+              <span className="la-zillow-locations-cell">
+                {job.locationsDone.toLocaleString()} of {job.locations.toLocaleString()}
+                <button
+                  type="button"
+                  className="la-zillow-info"
+                  aria-label={`Show the details and locations of ${job.title}`}
+                  title="Details and locations"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    setDetailId(job.jobId)
+                  }}
+                >
+                  <Icon name="help" size={16} />
+                </button>
+              </span>
+            ),
           },
           { field: 'agents', header: 'Agents', cell: (job) => job.agents.toLocaleString() },
           {
@@ -448,6 +506,113 @@ export function ZillowPage({
           },
         ]}
       />
+      {detailId ? (
+        <div
+          className="la-niche-panel-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDetailId(null)
+          }}
+        >
+          <aside
+            className="la-niche-panel la-zillow-detail"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="la-zillow-detail-title"
+          >
+            <div className="la-niche-panel-heading">
+              <div>
+                <h2 id="la-zillow-detail-title">{detail?.title ?? 'Job details'}</h2>
+                <p>{detail ? `Sent ${new Date(detail.createdAt).toLocaleString()}` : 'Loading…'}</p>
+              </div>
+              <button
+                type="button"
+                className="la-zillow-modal-close"
+                aria-label="Close job details"
+                onClick={() => setDetailId(null)}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            {detail ? (
+              <>
+                <dl className="la-zillow-facts">
+                  <div>
+                    <dt>Status</dt>
+                    <dd>
+                      <span className={`la-scraper-state${jobTone(detail.state)}`}>
+                        {JOB_STATE_LABELS[detail.state]}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{detail.states.length === 1 ? 'State' : 'States'}</dt>
+                    <dd>{detail.states.join(', ')}</dd>
+                  </div>
+                  <div>
+                    <dt>Locations</dt>
+                    <dd>
+                      {detail.locations
+                        .filter((item) => item.status === 'done' || item.status === 'no-agents')
+                        .length.toLocaleString()}{' '}
+                      of {detail.locations.length.toLocaleString()} done
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Agents listed</dt>
+                    <dd>
+                      {detail.locations
+                        .reduce((sum, item) => sum + item.agents, 0)
+                        .toLocaleString()}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Profiles</dt>
+                    <dd>
+                      {detail.profileMode === 'python'
+                        ? 'Read with Python'
+                        : 'Read by the extension after each page'}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="la-zillow-detail-message">{detail.message}</p>
+                <h3 className="la-zillow-detail-subhead">Locations</h3>
+                <div className="la-zillow-detail-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Location</th>
+                        <th>Zillow page</th>
+                        <th>Status</th>
+                        <th>Agents</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detail.locations.map((item) => (
+                        <tr key={item.index}>
+                          <td>{item.index + 1}</td>
+                          <td>{item.label}</td>
+                          <td className="la-zillow-detail-path" title={item.url}>
+                            {shortZillowPath(item.url)}
+                          </td>
+                          <td>
+                            <span
+                              className={`la-scraper-state${LOCATION_STATUS[item.status].tone}`}
+                            >
+                              {LOCATION_STATUS[item.status].label}
+                            </span>
+                          </td>
+                          <td>{item.agents.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : null}
+          </aside>
+        </div>
+      ) : null}
       {helpOpen ? (
         <div className="la-zillow-modal-backdrop" onClick={() => setHelpOpen(false)}>
           <div

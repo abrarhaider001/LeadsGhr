@@ -324,3 +324,13 @@ test('LeadsGhr Zillow counts a job from its own results files', async () => {
   assert.equal(stats.noAgents, 1)
   assert.deepEqual(stats.completed, [0, 2])
 })
+
+test('LeadsGhr Zillow names a job by full state names and location count', async () => {
+  const { zillowJobTitle } = await import('../src/zillow')
+  const at = (key: string) => ({ index: 0, key, label: '', url: 'https://www.zillow.com/professionals/real-estate-agent-reviews/x/' })
+  assert.equal(zillowJobTitle({ locations: [at('FL|place|a'), at('FL|place|b')] }), 'Florida · 2 locations')
+  assert.equal(
+    zillowJobTitle({ locations: [at('AZ|place|a'), at('CT|place|b'), at('AR|zip|c')] }),
+    'Arizona, Connecticut +1 · 3 locations',
+  )
+})

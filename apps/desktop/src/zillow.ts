@@ -9,6 +9,8 @@ import {
   ZILLOW_REMOVED_FILE,
   ZILLOW_ARCHIVED_FILE,
   zillowArchiveInputSchema,
+  zillowJobDetailInputSchema,
+  US_STATE_NAMES,
   zillowRemovedJobsSchema,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
@@ -16,6 +18,7 @@ import {
   zillowAgentDirectoryUrl,
   zillowExtProgressSchema,
   zillowExtResultSchema,
+  zillowJobTitle,
   zillowLocationLabel,
   zillowProgressFile,
   zillowReadFile,
@@ -25,6 +28,8 @@ import {
   type ZillowJob,
   type ZillowJobList,
   type ZillowJobSummary,
+  type ZillowJobDetail,
+  type ZillowJobDetailLocation,
   type ZillowProfileWorkStatus,
   zillowProfileRunSchema,
   type ZillowScrapeProgress,
@@ -155,11 +160,6 @@ async function robotsRules() {
 }
 
 /** "AL, GA · 12 locations" from the locations' states. */
-function jobTitle(states: string[], count: number) {
-  const unique = [...new Set(states)]
-  const shown = unique.length > 3 ? `${unique.slice(0, 3).join(', ')} +${unique.length - 3}` : unique.join(', ')
-  return `${shown} · ${count.toLocaleString()} ${count === 1 ? 'location' : 'locations'}`
-}
 
 const STATE_MAP: Record<ZillowExtProgress['state'], ZillowScrapeProgress['state']> = {
   running: 'running',
@@ -324,10 +324,7 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       id: randomUUID(),
       runId,
       createdAt: new Date().toISOString(),
-      title: jobTitle(
-        locations.map((location) => location.key.split('|')[0]!),
-        locations.length,
-      ),
+      title: zillowJobTitle({ locations }),
       locations,
       // The pauses chosen in Preferences → Zillow → Zillow timing, kept with the job.
       pacing: {
@@ -375,6 +372,55 @@ export function registerZillowIpc(readPreferences: () => Promise<DesktopPreferen
       })
     }
     return summaries
+  })
+  /** One job's details and every location with its status and agents, for the job details panel. */
+  ipcMain.handle('leadsghr:zillow:job-detail', async (event, input: unknown): Promise<ZillowJobDetail | null> => {
+    owner(event)
+    const { jobId } = zillowJobDetailInputSchema.parse(input)
+    const job = (await savedJobs()).find((item) => item.id === jobId)
+    if (!job) return null
+    const ext = zillowExtProgressSchema.safeParse(await readJson(join(dataFolder(), zillowProgressFile(job.id))))
+    const progress = ext.success ? ext.data : null
+    const folder = join(dataFolder(), 'results', job.id)
+    const files = existsSync(folder) ? (await readdir(folder)).filter((name) => /^\d+\.json$/.test(name)) : []
+    const found = new Map<number, { agents: number; complete: boolean; none: boolean }>()
+    for (const name of files) {
+      const parsed = zillowExtResultSchema.safeParse(await readJson(join(folder, name)))
+      if (!parsed.success || parsed.data.jobId !== job.id) continue
+      found.set(Number.parseInt(name, 10), {
+        agents: parsed.data.cards.length,
+        complete: parsed.data.complete,
+        none: parsed.data.outcome === 'none',
+      })
+    }
+    const live = progress?.state === 'running' || progress?.state === 'waiting'
+    return {
+      jobId: job.id,
+      title: job.title,
+      createdAt: job.createdAt,
+      states: [...new Set(job.locations.map((location) => location.key.split('|')[0]!))].map(
+        (code) => US_STATE_NAMES[code] ?? code,
+      ),
+      state: progress?.state ?? 'not-started',
+      message: progress?.message ?? 'Sent to LeadsGhr Zillow. Start it there.',
+      profileMode: job.pacing.profileMode,
+      locations: job.locations.map((location) => {
+        const result = found.get(location.index)
+        const here = progress?.current === location.index
+        const status: ZillowJobDetailLocation['status'] = result?.complete
+          ? result.none
+            ? 'no-agents'
+            : 'done'
+          : here && progress?.state === 'blocked'
+            ? 'blocked'
+            : here && live
+              ? 'reading'
+              : here && progress && progress.state !== 'finished'
+                ? 'paused'
+                : 'waiting'
+        return { index: location.index, label: location.label, url: location.url, agents: result?.agents ?? 0, status }
+      }),
+    }
   })
   /** Archives or restores jobs: hidden from the job list here and in the extension; their results stay. */
   ipcMain.handle('leadsghr:zillow:archive', async (event, input: unknown) => {

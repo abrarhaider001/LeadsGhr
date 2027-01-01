@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { DashboardSource, DashboardStats } from '@leadsghr/schemas'
+import { US_STATE_NAMES } from '@leadsghr/schemas'
 
 /*
  * The Dashboard's numbers, read from the local SQLite database (nothing is sent anywhere): businesses found by every
@@ -78,7 +79,7 @@ export function computeDashboardStats(db: Db, now = new Date()): DashboardStats 
   for (const row of db
     .prepare('SELECT i.state AS state, COUNT(DISTINCT l.agent_id) AS n FROM zillow_agent_locations l JOIN zillow_coverage_items i ON i.run_id = l.run_id AND i.location_key = l.location_key GROUP BY i.state')
     .all() as { state: string; n: number }[]) {
-    const name = STATE_NAMES[row.state] ?? stateNames[row.state] ?? row.state
+    const name = US_STATE_NAMES[row.state] ?? stateNames[row.state] ?? row.state
     states.set(name, (states.get(name) ?? 0) + row.n)
   }
   const topStates = [...states.entries()]
@@ -177,17 +178,6 @@ export function computeDashboardStats(db: Db, now = new Date()): DashboardStats 
   }
 }
 
-/** U.S. state abbreviations (Zillow locations) to the names New Search uses, so both count toward one state. */
-const STATE_NAMES: Record<string, string> = {
-  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',
-  DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',
-  IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
-  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana',
-  NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York',
-  NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
-  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
-  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
-}
 
 export function registerDashboardIpc(db: Db) {
   ipcMain.handle('leadsghr:dashboard:stats', (event) => {

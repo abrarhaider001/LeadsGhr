@@ -547,12 +547,39 @@ export const zillowJobListSchema = z.object({
 export type ZillowJobList = z.infer<typeof zillowJobListSchema>
 
 /** The jobs in a jobs.json file (anything unreadable is left out). */
+/** U.S. state abbreviations (Zillow locations) to the names New Search uses, so both count toward one state. */
+export const US_STATE_NAMES: Record<string, string> = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut',
+  DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois',
+  IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana',
+  NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York',
+  NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania',
+  RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
+  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+}
+
+/**
+ * A Zillow job's name: the full state names and the location count, "Florida · 72 locations" (at most two state
+ * names, then "+n"). Built from the job's locations, so older jobs get the same name.
+ */
+export function zillowJobTitle(job: Pick<ZillowJob, 'locations'>): string {
+  const states = [...new Set(job.locations.map((location) => location.key.split('|')[0]!))].map(
+    (code) => US_STATE_NAMES[code] ?? code,
+  )
+  const shown = states.length > 2 ? `${states.slice(0, 2).join(', ')} +${states.length - 2}` : states.join(', ')
+  const count = job.locations.length
+  return [shown, `${count.toLocaleString()} ${count === 1 ? 'location' : 'locations'}`]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export function readZillowJobs(value: unknown): ZillowJob[] {
   const list = z.object({ jobs: z.array(z.unknown()) }).safeParse(value)
   if (!list.success) return []
   return list.data.jobs.flatMap((item) => {
     const job = zillowJobSchema.safeParse(item)
-    return job.success ? [job.data] : []
+    return job.success ? [{ ...job.data, title: zillowJobTitle(job.data) }] : []
   })
 }
 
@@ -717,6 +744,27 @@ export type ZillowJobSummary = {
   /** Archived in the desktop app or the extension (jobs-archived.json): hidden from the job list, results kept. */
   archived: boolean
 }
+
+/** One location of a job, for the desktop job details panel (IPC leadsghr:zillow:job-detail). */
+export type ZillowJobDetailLocation = {
+  index: number
+  label: string
+  url: string
+  /** Agent cards saved for this location. */
+  agents: number
+  status: 'done' | 'no-agents' | 'reading' | 'paused' | 'blocked' | 'waiting'
+}
+export type ZillowJobDetail = {
+  jobId: string
+  title: string
+  createdAt: string
+  states: string[]
+  state: ZillowJobSummary['state']
+  message: string
+  profileMode: string
+  locations: ZillowJobDetailLocation[]
+}
+export const zillowJobDetailInputSchema = z.object({ jobId: z.string().uuid() })
 
 /** Archive or restore jobs (desktop IPC leadsghr:zillow:archive); written to jobs-archived.json, shared with the extension. */
 export const zillowArchiveInputSchema = z.object({ jobIds: z.array(z.string().uuid()).min(1).max(500), archived: z.boolean() })
