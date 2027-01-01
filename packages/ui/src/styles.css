@@ -11544,3 +11544,13 @@ a {
 .la-zillow-detail-path {
   color: var(--ui-color-text-secondary);
 }
+.la-zillow-install.la-zillow-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.la-zillow-modal-actions .la-zillow-cancel {
+  min-height: var(--ui-control-height-md);
+  padding: 0 var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+}

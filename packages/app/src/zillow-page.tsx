@@ -622,14 +622,6 @@ export function ZillowPage({
             aria-label="Install LeadsGhr Zillow"
             onClick={(event) => event.stopPropagation()}
           >
-            <button
-              type="button"
-              className="la-zillow-modal-close"
-              aria-label="Close"
-              onClick={() => setHelpOpen(false)}
-            >
-              <Icon name="close" size={16} />
-            </button>
             <BentoTile
               className="la-ext-install"
               title="Install LeadsGhr Zillow"
@@ -641,9 +633,15 @@ export function ZillowPage({
               }
             >
               Select Install LeadsGhr Zillow, then load the folder it shows (in the LeadsGhr folder)
-              in a Chrome profile kept for this. To update, install again and press Reload in
-              chrome://extensions. Python for reading agent profiles: Preferences → Zillow → Python.
-              <span className="la-zillow-install">
+              in a Chrome profile kept for this.
+              <span className="la-zillow-install la-zillow-modal-actions">
+                <button
+                  type="button"
+                  className="la-scraper-action la-zillow-cancel"
+                  onClick={() => setHelpOpen(false)}
+                >
+                  Cancel
+                </button>
                 <Button type="button" onClick={() => void installExtension()}>
                   <Icon name="download" size={16} /> Install LeadsGhr Zillow
                 </Button>
