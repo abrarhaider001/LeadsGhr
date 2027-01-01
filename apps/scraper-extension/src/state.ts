@@ -1,4 +1,5 @@
 import {
+  SCRAPER_ARCHIVED_FILE,
   SCRAPER_FORMAT_VERSION,
   SCRAPER_JOBS_FILE,
   SCRAPER_LEGACY_JOB_FILE,
@@ -57,6 +58,22 @@ export async function readJobProgress(jobId: string): Promise<StoredProgress | n
   const own = stored[JOB_PROGRESS_KEY(jobId)] as StoredProgress | undefined
   const live = stored[PROGRESS_KEY] as StoredProgress | undefined
   return own ?? (live?.jobId === jobId ? live : null)
+}
+
+/** Ids of archived jobs (hidden from the job list and popup; their results stay). */
+export async function readArchivedIds(): Promise<Set<string>> {
+  const parsed = scraperRemovedJobsSchema.safeParse(await readDataFile(SCRAPER_ARCHIVED_FILE))
+  return new Set(parsed.success ? parsed.data.ids : [])
+}
+
+/** Archives jobs, or restores them to the job list. Needs the data folder. */
+export async function setArchived(jobIds: string[], archived: boolean) {
+  const ids = await readArchivedIds()
+  for (const id of jobIds) {
+    if (archived) ids.add(id)
+    else ids.delete(id)
+  }
+  await writeDataFile(SCRAPER_ARCHIVED_FILE, { version: SCRAPER_FORMAT_VERSION, ids: [...ids].slice(-500) })
 }
 
 /** Hides a job from the list (the desktop app keeps its run and the rows already saved). Needs the data folder. */

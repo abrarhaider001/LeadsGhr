@@ -91,10 +91,15 @@ The toolbar has the result count on the left and, on the right, the search box, 
 | --- | --- | --- |
 | `jobs.json` | Desktop app | The saved jobs, newest first: each job's searches and the run they are saved into |
 | `jobs-removed.json` | Scraper | Ids of jobs removed from the list in the Scraper |
+| `jobs-archived.json` | Scraper | Ids of archived jobs: hidden from the job list (Archive selected), results kept; Restore selected brings them back |
 | `progress/<jobId>.json` | Scraper | That job's search being read, and why it stopped (paused, stopped, blocked by Google, finished) |
 | `results/<jobId>/<n>.json` | Scraper | The businesses found for search n, rewritten after every page |
 
 Earlier versions kept a single `job.json` and `progress.json`; they are still read, and the next job sent moves the old job into `jobs.json`. The formats and limits are in `packages/schemas/src/scraper.ts` (tested in `packages/schemas/tests/scraper.test.ts`). The desktop side is `apps/desktop/src/scraper-bridge.ts`; the screens are `packages/app/src/scraper-extension-page.tsx` (download) and `packages/app/src/scraper-results-page.tsx` (results). Nothing the Scraper finds is sent to Supabase; only the license check talks to it.
+
+## Settings page layout and archive
+
+The settings page shows the data folder across the top, then two columns on wide windows: the jobs list (with the archived jobs below it) on the left and the selected job's counts and locations on the right; narrow windows stack them. Tick jobs and select **Archive selected** to hide them from the list and the popup; their results stay and the desktop app still imports them. **Restore selected** in **Archived jobs** brings them back. A running job cannot be archived.
 
 ## Saving to the data folder
 

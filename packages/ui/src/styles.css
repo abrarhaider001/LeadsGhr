@@ -10813,15 +10813,6 @@ a {
   margin-top: var(--ui-space-2);
 }
 
-/* Zillow Scraper: location picker and coverage report under the tiles. */
-.la-zillow-coverage {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ui-space-4);
-}
-.la-zillow-more {
-  align-self: center;
-}
 /* Zillow results: the description on the left and the run state on the right, one line. */
 .la-zillow-status-line {
   display: flex;
@@ -11385,4 +11376,208 @@ a {
   .la-dash-bone {
     animation: none;
   }
+}
+
+/* Zillow Scraper page (packages/app/src/zillow-page.tsx): tab bar (Exports style), search toolbar, archive checkboxes, and the install window (the install bento tile). */
+.la-zillow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.la-zillow-toolbar {
+  flex: 1;
+  justify-content: flex-end;
+  margin: 0;
+}
+.la-zillow-toolbar input {
+  flex: 0 1 320px;
+}
+.la-choice-toolbar .la-zillow-archive {
+  width: auto;
+  min-height: var(--ui-control-height-md);
+  padding: 0 var(--ui-space-3);
+}
+.la-zillow-check-cell {
+  width: var(--ui-space-10);
+}
+.la-zillow-check {
+  width: var(--ui-space-4);
+  height: var(--ui-space-4);
+  accent-color: var(--ui-color-primary);
+  cursor: pointer;
+}
+.la-scraper-jobs-table tr.is-checked td {
+  background: var(--ui-color-primary-subtle);
+}
+.la-zillow-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-6);
+  background: var(--ui-color-overlay);
+}
+.la-zillow-modal {
+  position: relative;
+  display: grid;
+  width: min(560px, 100%);
+  min-height: 460px;
+  border-radius: var(--ui-radius-2xl);
+  box-shadow: var(--ui-shadow-lg);
+}
+.la-zillow-modal > .la-bento-tile {
+  min-height: inherit;
+}
+.la-zillow-modal-close {
+  position: absolute;
+  top: var(--ui-space-3);
+  right: var(--ui-space-3);
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-control-height-sm);
+  height: var(--ui-control-height-sm);
+  border: 0;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface-muted);
+  color: var(--ui-color-text);
+  cursor: pointer;
+}
+.la-zillow-modal-note {
+  display: block;
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+/* Zillow Scraper job details: the ? button shown on row hover, and the side panel with the job's facts and locations. */
+.la-zillow-locations-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+.la-zillow-info {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-space-7);
+  height: var(--ui-space-7);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-primary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ui-duration-fast) ease;
+}
+.la-scraper-jobs-table tr:hover .la-zillow-info,
+.la-zillow-info:focus-visible {
+  opacity: 1;
+}
+.la-zillow-info:hover {
+  background: var(--ui-color-primary-soft);
+}
+.la-niche-panel.la-zillow-detail {
+  width: min(720px, 100vw);
+  overflow-y: auto;
+}
+.la-zillow-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  margin: 0;
+}
+.la-zillow-facts > div {
+  padding: var(--ui-space-3);
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface-subtle);
+}
+.la-zillow-facts dt {
+  color: var(--ui-color-text-secondary);
+  font-size: var(--ui-text-xs);
+}
+.la-zillow-facts dd {
+  margin: var(--ui-space-1) 0 0;
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-detail-message {
+  margin: 0;
+  color: var(--ui-color-text-muted);
+  font-size: var(--ui-text-sm);
+  line-height: 1.5;
+}
+.la-zillow-detail-subhead {
+  margin: var(--ui-space-2) 0 0;
+  font-size: var(--ui-text-lg);
+}
+.la-zillow-detail-table {
+  border: var(--ui-border);
+  border-radius: var(--ui-radius-xl);
+  overflow: hidden;
+}
+.la-zillow-detail-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-text-sm);
+}
+.la-zillow-detail-table th {
+  padding: var(--ui-space-3);
+  background: var(--ui-color-primary-soft);
+  text-align: left;
+  font-weight: var(--ui-weight-semibold);
+}
+.la-zillow-detail-table td {
+  padding: var(--ui-space-3);
+  border-top: var(--ui-border);
+}
+.la-zillow-detail-path {
+  color: var(--ui-color-text-secondary);
+}
+.la-zillow-install.la-zillow-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ui-space-2);
+}
+.la-zillow-modal-actions .la-zillow-cancel {
+  min-height: var(--ui-control-height-md);
+  padding: 0 var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+}
+/* Job details: the Profiles fact's edit button and its two radio options. */
+.la-zillow-fact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-2);
+}
+.la-zillow-fact-edit {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-space-6);
+  height: var(--ui-space-6);
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--ui-color-text-secondary);
+  cursor: pointer;
+}
+.la-zillow-fact-edit:hover {
+  background: var(--ui-color-surface-hover);
+  color: var(--ui-color-primary);
+}
+.la-zillow-profile-options {
+  display: grid;
+  gap: var(--ui-space-2);
+}
+.la-zillow-profile-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  font-weight: var(--ui-weight-medium);
+  cursor: pointer;
+}
+.la-zillow-profile-options input {
+  accent-color: var(--ui-color-primary);
 }

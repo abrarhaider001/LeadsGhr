@@ -1,9 +1,9 @@
 import '@leadsghr/ui/tokens.css' // design tokens: the colours, fonts and sizes used in zillow.css
 import './zillow.css'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { LicenseGate } from '@leadsghr/license/extension'
-import { zillowReadFile, zillowReadStatsSchema, type ZillowJob, type ZillowReadStats } from '@leadsghr/schemas'
+import { zillowReadFile, zillowReadStatsSchema, type ZillowJob, type ZillowJobStats, type ZillowReadStats } from '@leadsghr/schemas'
 import { dataFolderState, readDataFile, type DataFolderState } from './data-folder'
 import { icons, JobSelect } from './parts'
 import {
@@ -12,6 +12,8 @@ import {
   isLive,
   PROGRESS_KEY,
   readJobProgress,
+  readArchivedIds,
+  readJobStats,
   readJobs,
   selectedJobId,
   selectJob,
@@ -29,11 +31,13 @@ import {
 function Popup() {
   const [folder, setFolder] = useState<DataFolderState | null>(null)
   const [jobs, setJobs] = useState<ZillowJob[] | undefined>(undefined)
+  const jobsRef = useRef<ZillowJob[]>([])
   const [selected, setSelected] = useState('')
   const [live, setLive] = useState<StoredProgress | null>(null)
   const [progress, setProgress] = useState<StoredProgress | null>(null)
-  const [done, setDone] = useState(0)
+  const [doneHere, setDone] = useState(0)
   const [read, setRead] = useState<ZillowReadStats | null>(null)
+  const [own, setOwn] = useState<ZillowJobStats | null>(null)
   const [now, setNow] = useState(Date.now())
 
   async function show(jobId: string) {
@@ -42,12 +46,17 @@ function Popup() {
     setDone(jobId ? (await finishedLocations(jobId)).size : 0)
     const parsed = jobId ? zillowReadStatsSchema.safeParse(await readDataFile(zillowReadFile(jobId))) : null
     setRead(parsed?.success ? parsed.data : null)
+    const picked = jobsRef.current.find((item) => item.id === jobId)
+    setOwn(picked ? await readJobStats(picked) : null)
   }
 
   useEffect(() => {
     void (async () => {
       setFolder(await dataFolderState())
-      const loaded = await readJobs()
+      // Archived jobs are hidden here too (they are listed on the settings page).
+      const archived = await readArchivedIds()
+      const loaded = (await readJobs()).filter((item) => !archived.has(item.id))
+      jobsRef.current = loaded
       setJobs(loaded)
       const running = (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY] as StoredProgress | undefined
       setLive(running ?? null)
@@ -65,6 +74,8 @@ function Popup() {
         const parsed = zillowReadStatsSchema.safeParse(value)
         setRead(parsed.success ? parsed.data : null)
       })
+      const picked = jobsRef.current.find((item) => item.id === selected)
+      if (picked) void readJobStats(picked).then(setOwn)
     }, 5000)
     return () => clearInterval(timer)
   }, [selected])
@@ -88,15 +99,22 @@ function Popup() {
   const active = running && live?.jobId === selected
   const state = progress?.state
   const total = job?.locations.length ?? 0
+  // Finished locations: this profile's record, or every results file marked complete.
+  const done = Math.max(doneHere, own?.completed.length ?? 0)
   const finished = !!job && done >= total
   const counts = progress?.counts
-  const profilesRead = Math.max(counts?.profiles ?? 0, read?.profiles ?? 0)
-  const agents = read?.agents ?? counts?.agents ?? 0
-  const duplicates = read?.duplicates ?? 0
-  // An older desktop app writes only profiles and withoutEmail: the rest of the profiles read have an email.
-  const withEmail = read?.withEmail ?? Math.max(0, (read?.profiles ?? 0) - (read?.withoutEmail ?? 0))
-  const withoutEmail = read?.withoutEmail ?? 0
-  const queued = read?.queued ?? Math.max(0, agents - profilesRead)
+  // Counted from the job's own results files, so they keep updating with the desktop app closed. In Python mode the
+  // desktop app reads the profiles, so its counts (read.json) are used when they are higher.
+  const agents = own?.agents ?? counts?.agents ?? 0
+  const duplicates = own?.duplicates ?? 0
+  const desktopProfiles = read?.profiles ?? 0
+  const useDesktop = desktopProfiles > (own?.profiles ?? 0)
+  const profilesRead = useDesktop ? desktopProfiles : (own?.profiles ?? counts?.profiles ?? 0)
+  const withEmail = useDesktop
+    ? (read?.withEmail ?? Math.max(0, desktopProfiles - (read?.withoutEmail ?? 0)))
+    : (own?.withEmail ?? 0)
+  const withoutEmail = useDesktop ? (read?.withoutEmail ?? 0) : (own?.withoutEmail ?? 0)
+  const queued = Math.max(0, agents - profilesRead)
   const current = Math.min((active ? (progress?.current ?? done) : done) + 1, total)
   const canStart = folder === 'connected' && !!job && !finished && !running
 
@@ -124,15 +142,15 @@ function Popup() {
           <div className="sc-empty-line">
             <b>No saved jobs yet</b>
             <span>
-              In LeadsGhr, open <b>Zillow Scraper</b>, select <b>Start scraping</b>, choose the states and locations, then
+              In LeadsGhr, open <b>Zillow Scraper</b>, select <b>Add Job</b>, choose the states and locations, then
               select <b>Start</b>. Each job you send is saved here.
             </span>
           </div>
         ) : (
           <>
             <section>
-              <h2 className="sc-section-title" id="job-label">
-                Job
+              <h2 className="sc-section-title" id="job-label" title={`${jobs.length} saved ${jobs.length === 1 ? 'job' : 'jobs'}`}>
+                Job · {jobs.length}
               </h2>
               <JobSelect
                 labelledBy="job-label"
@@ -144,11 +162,7 @@ function Popup() {
                   void show(id)
                 }}
               />
-              <p className="sc-job-line">
-                {jobs.length} saved {jobs.length === 1 ? 'job' : 'jobs'}
-                {job ? ` · sent ${new Date(job.createdAt).toLocaleDateString()}` : ''}
-                {running && !active ? ' · another job is running' : ''}
-              </p>
+              {running && !active ? <p className="sc-job-line">Another job is running</p> : null}
             </section>
             {job && (
               <section className="sc-summary">

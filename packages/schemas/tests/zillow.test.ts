@@ -296,3 +296,41 @@ test('A Zillow job started in one Chrome profile is not listed in another', asyn
   // No owners file yet: every job is listed.
   assert.equal(zillowJobsForInstall(jobs, null, a).length, 3)
 })
+
+test('LeadsGhr Zillow counts a job from its own results files', async () => {
+  const { zillowJobStatsFromResults } = await import('../src/zillow')
+  const jobId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const card = (id: string) => ({ profileUrl: `https://www.zillow.com/profile/${id}`, name: id, brokerage: '', team: false, rating: null, reviews: 0, priceRange: '', salesLast12Months: 0, salesInLocation: 0 })
+  const profile = (id: string, email: string) => ({ profileUrl: `https://www.zillow.com/profile/${id}`, role: '', phone: '', officePhone: '', email, address: '', salesLast12Months: null, totalSales: null, priceRange: '', averagePrice: '', experienceYears: null, readAt: '2026-12-31T00:00:00Z' })
+  const file = (index: number, complete: boolean, outcome: string, cards: string[], profiles: [string, string][]) => ({
+    version: 1, jobId, index, key: `FL|place|Town ${index}`, outcome, found: '', pages: 1, complete, updatedAt: '2026-12-31T00:00:00Z',
+    cards: cards.map(card), profiles: profiles.map(([id, email]) => profile(id, email)),
+  })
+  const stats = zillowJobStatsFromResults([
+    file(0, true, 'agents', ['a', 'b', 'c'], [['a', 'a@x.com'], ['b', '']]),
+    file(1, false, 'agents', ['c', 'd'], [['d', 'd@x.com']]),
+    file(2, true, 'none', [], []),
+    { broken: true },
+  ])
+  assert.equal(stats.listings, 5)
+  assert.equal(stats.agents, 4)
+  assert.equal(stats.duplicates, 1)
+  assert.equal(stats.profiles, 3)
+  assert.equal(stats.withEmail, 2)
+  assert.equal(stats.withoutEmail, 1)
+  assert.equal(stats.queued, 1)
+  assert.deepEqual(stats.perLocation, { 0: 3, 1: 2, 2: 0 })
+  assert.equal(stats.withAgents, 1)
+  assert.equal(stats.noAgents, 1)
+  assert.deepEqual(stats.completed, [0, 2])
+})
+
+test('LeadsGhr Zillow names a job by full state names and location count', async () => {
+  const { zillowJobTitle } = await import('../src/zillow')
+  const at = (key: string) => ({ index: 0, key, label: '', url: 'https://www.zillow.com/professionals/real-estate-agent-reviews/x/' })
+  assert.equal(zillowJobTitle({ locations: [at('FL|place|a'), at('FL|place|b')] }), 'Florida · 2 locations')
+  assert.equal(
+    zillowJobTitle({ locations: [at('AZ|place|a'), at('CT|place|b'), at('AR|zip|c')] }),
+    'Arizona, Connecticut +1 · 3 locations',
+  )
+})

@@ -2,7 +2,11 @@ import {
   visibleZillowJobs,
   ZILLOW_EXT_FORMAT_VERSION,
   ZILLOW_JOBS_FILE,
+  ZILLOW_ARCHIVED_FILE,
   ZILLOW_OWNERS_FILE,
+  zillowJobStatsFromResults,
+  zillowResultFile,
+  type ZillowJobStats,
   ZILLOW_REMOVED_FILE,
   zillowJobOwnersSchema,
   zillowJobsForInstall,
@@ -104,6 +108,40 @@ export async function finishedLocations(jobId: string): Promise<Set<number>> {
 export async function readProfilesDone(jobId: string): Promise<Set<string>> {
   const saved = (await chrome.storage.local.get(PROFILES_KEY(jobId)))[PROFILES_KEY(jobId)]
   return new Set(Array.isArray(saved) ? (saved as string[]) : [])
+}
+
+/** Ids of archived jobs (hidden from the job list; their results stay). */
+export async function readArchivedIds(): Promise<Set<string>> {
+  const parsed = zillowRemovedJobsSchema.safeParse(await readDataFile(ZILLOW_ARCHIVED_FILE))
+  return new Set(parsed.success ? parsed.data.ids : [])
+}
+
+/** Archives jobs, or restores them to the job list. Needs the data folder. */
+export async function setArchived(jobIds: string[], archived: boolean) {
+  const ids = await readArchivedIds()
+  for (const id of jobIds) {
+    if (archived) ids.add(id)
+    else ids.delete(id)
+  }
+  await writeDataFile(ZILLOW_ARCHIVED_FILE, { version: ZILLOW_EXT_FORMAT_VERSION, ids: [...ids].slice(-500) })
+}
+
+/**
+ * A job's numbers counted from its own results files, so they stay right while the desktop app is closed. A location's
+ * file is read again only while it is not complete (a finished location does not change).
+ */
+const finishedFiles = new Map<string, unknown>()
+export async function readJobStats(job: ZillowJob): Promise<ZillowJobStats> {
+  const files = await Promise.all(
+    job.locations.map(async (location) => {
+      const path = `results/${job.id}/${zillowResultFile(location.index)}`
+      if (finishedFiles.has(path)) return finishedFiles.get(path)
+      const file = await readDataFile<{ complete?: boolean }>(path)
+      if (file?.complete) finishedFiles.set(path, file)
+      return file
+    }),
+  )
+  return zillowJobStatsFromResults(files.filter((file) => file !== null))
 }
 
 /** Hides a job from the list (the desktop app keeps its run and the agents already saved). Needs the data folder. */

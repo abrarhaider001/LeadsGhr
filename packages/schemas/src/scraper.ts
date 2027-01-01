@@ -49,6 +49,8 @@ export type ScraperJob = z.infer<typeof scraperJobSchema>
 export const SCRAPER_MAX_JOBS = 50
 export const SCRAPER_JOBS_FILE = 'jobs.json'
 export const SCRAPER_REMOVED_FILE = 'jobs-removed.json'
+/** Jobs archived in LeadsGhr Scraper: hidden from its job list and popup, results kept and still imported by the desktop app. */
+export const SCRAPER_ARCHIVED_FILE = 'jobs-archived.json'
 /** The single-job files written by earlier versions. */
 export const SCRAPER_LEGACY_JOB_FILE = 'job.json'
 export const SCRAPER_LEGACY_PROGRESS_FILE = 'progress.json'

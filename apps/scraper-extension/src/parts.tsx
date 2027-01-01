@@ -29,6 +29,8 @@ export const icons = {
     </>,
   ),
   trash: glyph(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />),
+  archive: glyph(<path d="M4 5h16v4H4zM5 9v10h14V9M10 13h4" />),
+  restore: glyph(<path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4" />),
   chevron: glyph(<path d="m6 9 6 6 6-6" />),
 }
 
